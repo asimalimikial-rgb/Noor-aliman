@@ -204,9 +204,18 @@ public class DhikrPlaybackService extends Service {
         preparingPlayer = null;
         preparationStartedAt = 0L;
         if (player != null) {
-            try { player.stop(); } catch (Exception ignored) {}
-            player.release();
+            MediaPlayer previous = player;
             player = null;
+            try {
+                previous.stop();
+            } catch (Exception error) {
+                Log.w(TAG, "MediaPlayer stop failed during dhikr cleanup", error);
+            }
+            try {
+                previous.release();
+            } catch (RuntimeException error) {
+                Log.e(TAG, "MediaPlayer release failed during dhikr cleanup", error);
+            }
         }
         abandonAudioFocus();
     }
