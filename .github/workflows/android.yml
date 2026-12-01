@@ -40,6 +40,10 @@ jobs:
           gradle = Path('App/build.gradle').read_text()
           assert 'PREPARE_TIMEOUT_MS' in service and 'postDelayed(preparationTimeout' in service
           assert 'manager != null' in service and 'createNotificationChannel(channel)' in service
+          assert 'try {\n                previous.release();\n            } catch (RuntimeException error)' in service, 'dhikr MediaPlayer release must be guarded'
+          main_activity = Path('App/src/main/java/app/nooraliman/MainActivity.java').read_text()
+          assert 'NoorTafsirBridge' in main_activity and 'Unable to load Saadi tafsir' in main_activity, 'tafsir asset failures must be logged'
+          assert 'NoorWebSettings' in main_activity and 'Unable to load saved WebView settings' in main_activity, 'settings read failures must be logged'
           assert 'volatile double heading' in compass and 'activity.getDisplay()' in compass
           assert 'getDefaultDisplay().getRotation()' not in compass
           assert 'nth-child(2)' not in tafsir and 'innerHTML' not in tafsir
