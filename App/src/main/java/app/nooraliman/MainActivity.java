@@ -409,7 +409,8 @@ public class MainActivity extends Activity {
             try {
                 return readAsset("tafsir-saadi/"
                         + String.format(java.util.Locale.ROOT, "%03d", surah) + ".json");
-            } catch (Exception ignored) {
+            } catch (Exception error) {
+                Log.e("NoorTafsirBridge", "Unable to load Saadi tafsir for surah " + surah, error);
                 return "[]";
             }
         }
@@ -737,7 +738,8 @@ public class MainActivity extends Activity {
             try {
                 return new org.json.JSONObject(getSharedPreferences(
                         "noor_web_settings", MODE_PRIVATE).getAll()).toString();
-            } catch (Exception ignored) {
+            } catch (Exception error) {
+                Log.e("NoorWebSettings", "Unable to load saved WebView settings", error);
                 return "{}";
             }
         }
