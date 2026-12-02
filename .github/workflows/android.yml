@@ -172,8 +172,8 @@ jobs:
         with:
           name: noor-al-iman-v1.24.1-signed-apk
           path: |
-            App/build/outputs/apk/release/Noor-Al-Iman-v1.24.0.apk
-            App/build/outputs/apk/release/Noor-Al-Iman-v1.24.0.apk.sha256
+            App/build/outputs/apk/release/Noor-Al-Iman-v1.24.1.apk
+            App/build/outputs/apk/release/Noor-Al-Iman-v1.24.1.apk.sha256
           if-no-files-found: error
           retention-days: 30
 
