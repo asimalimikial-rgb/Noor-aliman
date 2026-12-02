@@ -4,7 +4,7 @@
 
 **رفيقك اليومي للصلاة والقرآن والأذكار والقبلة — في تطبيق عربي يجمع أهم ما تحتاجه في مكان واحد.**
 
-[![الإصدار](https://img.shields.io/badge/الإصدار-1.24.0-16865B?style=for-the-badge)](https://github.com/asimalimikial-rgb/Noor-aliman/releases/tag/v1.24.0)
+[![الإصدار](https://img.shields.io/badge/الإصدار-1.24.1-16865B?style=for-the-badge)](https://github.com/asimalimikial-rgb/Noor-aliman/releases/tag/v1.24.1)
 [![Android](https://img.shields.io/badge/Android-6.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://www.android.com/)
 
 [🌐 الموقع الرسمي](https://noor-aliman-psi.vercel.app/) · [استكشف التطبيق مباشرة](https://noor-aliman-psi.vercel.app/demo/)
@@ -68,7 +68,7 @@
 2. اختر أحدث إصدار منشور ونزّل ملف APK المرفق به.
 3. افتح الملف على هاتف Android واتبع تعليمات التثبيت.
 
-[**تنزيل APK v1.24.0 مباشرة**](https://github.com/asimalimikial-rgb/Noor-aliman/releases/download/v1.24.0/Noor-Al-Iman-v1.24.0.apk) · [التحقق من SHA-256 وملفات الإصدار](https://github.com/asimalimikial-rgb/Noor-aliman/releases/tag/v1.24.0).
+[**تنزيل APK v1.24.1 مباشرة**](https://github.com/asimalimikial-rgb/Noor-aliman/releases/download/v1.24.1/Noor-Al-Iman-v1.24.1.apk) · [التحقق من SHA-256 وملفات الإصدار](https://github.com/asimalimikial-rgb/Noor-aliman/releases/tag/v1.24.1).
 
 ## استكشف التطبيق قبل التثبيت
 
@@ -79,8 +79,8 @@
 | البيان | التفاصيل |
 |---|---|
 | اسم التطبيق | نور الإيمان — Noor Al-Iman |
-| الإصدار | 1.24.0 |
-| Version Code | 30 |
+| الإصدار | 1.24.1 |
+| Version Code | 31 |
 | نظام التشغيل | Android 6.0 أو أحدث |
 | Package ID | `app.nooraliman` |
 
