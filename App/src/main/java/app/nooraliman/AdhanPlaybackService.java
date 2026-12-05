@@ -162,6 +162,7 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
     static boolean isPlaying() { return playing; }
 
     static int adhanAudioFocusGainType() { return AudioManager.AUDIOFOCUS_GAIN; }
+    static long audioFocusRecoveryTimeoutMs() { return AUDIO_FOCUS_RECOVERY_TIMEOUT_MS; }
 
     static boolean shouldPauseForAudioFocusChange(int change) {
         return change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
