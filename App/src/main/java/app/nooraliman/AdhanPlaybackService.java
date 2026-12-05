@@ -339,9 +339,14 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
     }
 
     private void abandonAudioFocus() {
-        if (hasAudioFocus && audioManager != null) {
-            if (Build.VERSION.SDK_INT >= 26 && focusRequest != null) audioManager.abandonAudioFocusRequest(focusRequest);
-            else audioManager.abandonAudioFocus(focusListener);
+        // A transient loss clears hasAudioFocus, but the request still exists and
+        // must be abandoned so this service cannot receive a stale later gain.
+        if (audioManager != null) {
+            if (Build.VERSION.SDK_INT >= 26 && focusRequest != null) {
+                audioManager.abandonAudioFocusRequest(focusRequest);
+            } else if (Build.VERSION.SDK_INT < 26) {
+                audioManager.abandonAudioFocus(focusListener);
+            }
         }
         hasAudioFocus = false;
         focusRequest = null;
