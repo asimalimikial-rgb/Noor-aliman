@@ -60,4 +60,8 @@ public class AdhanPlaybackServiceTest {
         assertFalse(AdhanPlaybackService.shouldStopForAudioFocusChange(
                 android.media.AudioManager.AUDIOFOCUS_GAIN));
     }
+
+    @Test public void focusLossRecoveryHasABoundedDiagnosticTimeout() {
+        assertEquals(30_000L, AdhanPlaybackService.audioFocusRecoveryTimeoutMs());
+    }
 }
