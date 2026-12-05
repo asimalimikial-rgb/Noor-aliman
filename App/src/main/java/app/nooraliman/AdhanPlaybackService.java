@@ -120,8 +120,10 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
                     stopSelf();
                 }
             } else {
+                pausedForAudioFocus = false;
+                audioFocusLostAt = 0L;
                 recordPlaybackState("audio-focus-gained",
-                        "AUDIOFOCUS_GAIN received; player was not paused for focus loss");
+                        "AUDIOFOCUS_GAIN received; playback can start or continue");
             }
             return;
         }
