@@ -37,4 +37,31 @@ public class AdhanPlaybackServiceTest {
     @Test public void unstableMagnitudeIsNotDetected() {
         assertFalse(AdhanPlaybackService.isFaceDown(0f, 0f, -20f));
     }
+
+    @Test public void longFormAdhanRequestsPermanentAudioFocus() {
+        assertEquals(android.media.AudioManager.AUDIOFOCUS_GAIN,
+                AdhanPlaybackService.adhanAudioFocusGainType());
+    }
+
+    @Test public void transientAudioFocusLossPausesPlayback() {
+        assertTrue(AdhanPlaybackService.shouldPauseForAudioFocusChange(
+                android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT));
+        assertTrue(AdhanPlaybackService.shouldPauseForAudioFocusChange(
+                android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK));
+        assertFalse(AdhanPlaybackService.shouldPauseForAudioFocusChange(
+                android.media.AudioManager.AUDIOFOCUS_GAIN));
+    }
+
+    @Test public void permanentAudioFocusLossStopsPlayback() {
+        assertTrue(AdhanPlaybackService.shouldStopForAudioFocusChange(
+                android.media.AudioManager.AUDIOFOCUS_LOSS));
+        assertFalse(AdhanPlaybackService.shouldStopForAudioFocusChange(
+                android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT));
+        assertFalse(AdhanPlaybackService.shouldStopForAudioFocusChange(
+                android.media.AudioManager.AUDIOFOCUS_GAIN));
+    }
+
+    @Test public void focusLossRecoveryHasABoundedDiagnosticTimeout() {
+        assertEquals(30_000L, AdhanPlaybackService.audioFocusRecoveryTimeoutMs());
+    }
 }
