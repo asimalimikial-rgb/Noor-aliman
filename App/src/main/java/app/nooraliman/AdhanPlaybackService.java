@@ -61,6 +61,7 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
     private AudioFocusRequest focusRequest;
     private boolean hasAudioFocus;
     private boolean playerPrepared;
+    private boolean playbackStarted;
     private boolean pausedForAudioFocus;
     private long audioFocusLostAt;
     private SensorManager sensorManager;
@@ -88,26 +89,27 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
         Log.w(TAG, "Stopping silent adhan after audio focus was not restored: " + detail);
         notifyPlaybackFailure("audio-focus-not-restored",
                 "توقف الأذان لأن أولوية الصوت لم تعد خلال 30 ثانية. راجع سجل تشخيص الأذان.");
+        releasePlayer();
         stopSelf();
     };
     private final AudioManager.OnAudioFocusChangeListener focusListener = change -> {
         MediaPlayer active = player;
         if (change == AudioManager.AUDIOFOCUS_GAIN) {
             hasAudioFocus = true;
-            handler.removeCallbacks(audioFocusRecoveryTimeout);
+            boolean wasPaused = pausedForAudioFocus;
+            clearAudioFocusRecovery();
             if (active == null) {
-                pausedForAudioFocus = false;
-                audioFocusLostAt = 0L;
                 recordPlaybackState("audio-focus-gained-before-player",
                         "Audio focus returned before MediaPlayer was ready");
                 return;
             }
-            if (active != player) return;
-            if (pausedForAudioFocus && playerPrepared && preparingPlayer != active) {
+            if (wasPaused && playerPrepared && preparingPlayer != active) {
+                if (!playbackStarted) {
+                    startPreparedPlayer(active);
+                    return;
+                }
                 try {
                     active.start();
-                    pausedForAudioFocus = false;
-                    audioFocusLostAt = 0L;
                     playing = true;
                     recordPlaybackState("audio-focus-restored",
                             playbackPositionDetail(active, "Playback resumed after AUDIOFOCUS_GAIN"));
@@ -120,8 +122,6 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
                     stopSelf();
                 }
             } else {
-                pausedForAudioFocus = false;
-                audioFocusLostAt = 0L;
                 recordPlaybackState("audio-focus-gained",
                         "AUDIOFOCUS_GAIN received; playback can start or continue");
             }
@@ -130,9 +130,10 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
 
         if (shouldPauseForAudioFocusChange(change)) {
             hasAudioFocus = false;
+            if (pausedForAudioFocus) return;
             pausedForAudioFocus = true;
             audioFocusLostAt = android.os.SystemClock.uptimeMillis();
-            if (active != null) {
+            if (active != null && playbackStarted) {
                 try {
                     if (active.isPlaying()) active.pause();
                 } catch (IllegalStateException error) {
@@ -140,7 +141,6 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
                 }
             }
             playing = false;
-            handler.removeCallbacks(audioFocusRecoveryTimeout);
             handler.postDelayed(audioFocusRecoveryTimeout, AUDIO_FOCUS_RECOVERY_TIMEOUT_MS);
             recordPlaybackState("audio-focus-loss-transient",
                     playbackPositionDetail(active, "Transient audio focus loss: " + change));
@@ -150,8 +150,7 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
 
         if (shouldStopForAudioFocusChange(change)) {
             hasAudioFocus = false;
-            pausedForAudioFocus = false;
-            handler.removeCallbacks(audioFocusRecoveryTimeout);
+            clearAudioFocusRecovery();
             recordPlaybackState("audio-focus-loss-permanent",
                     playbackPositionDetail(active, "Permanent audio focus loss"));
             Log.w(TAG, "Permanent audio focus loss; stopping adhan playback");
@@ -322,8 +321,6 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
                 .setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
         int result;
-        pausedForAudioFocus = false;
-        audioFocusLostAt = 0L;
         if (Build.VERSION.SDK_INT >= 26) {
             focusRequest = new AudioFocusRequest.Builder(adhanAudioFocusGainType())
                     .setAudioAttributes(attributes)
@@ -375,25 +372,22 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
             created.setWakeMode(this, android.os.PowerManager.PARTIAL_WAKE_LOCK);
             created.setDataSource(audio.getFileDescriptor(), audio.getStartOffset(), audio.getLength());
             created.setOnPreparedListener(mp -> {
+                if (player != mp) return;
                 handler.removeCallbacks(preparationTimeout);
-                if (preparingPlayer == mp) preparingPlayer = null;
+                preparingPlayer = null;
                 preparationStartedAt = 0L;
                 closeAudioDescriptor();
-                if (player != mp) return;
                 playerPrepared = true;
-                if (!hasAudioFocus) { recordPlaybackState("audio-focus-lost-before-prepare", "Audio focus was lost before MediaPlayer preparation completed"); notifyPlaybackFailure("audio-focus-lost-before-prepare", "فُقدت أولوية الصوت قبل اكتمال تجهيز الأذان."); stopSelf(); return; }
-                try {
-                    mp.start();
-                    playing = true;
-                    recordPlaybackState("playing", "");
-                    Log.i(TAG, "Adhan playback started: " + sound + "/" + prayerKey);
-                    startFaceDownSensorIfEnabled();
-                } catch (IllegalStateException error) {
-                    recordPlaybackState("playback-start-error", error.toString());
-                    Log.e(TAG, "MediaPlayer could not start", error);
-                    notifyPlaybackFailure("playback-start-error", "تعذّر بدء تشغيل ملف الأذان.");
+                if (pausedForAudioFocus) return;
+                if (!hasAudioFocus) {
+                    recordPlaybackState("audio-focus-lost-before-prepare",
+                            "Audio focus was lost before MediaPlayer preparation completed");
+                    notifyPlaybackFailure("audio-focus-lost-before-prepare",
+                            "فُقدت أولوية الصوت قبل اكتمال تجهيز الأذان.");
                     stopSelf();
+                    return;
                 }
+                startPreparedPlayer(mp);
             });
             created.setOnCompletionListener(mp -> {
                 handler.removeCallbacks(preparationTimeout);
@@ -427,6 +421,22 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
             recordPlaybackState("asset-or-prepare-error", error.toString());
             Log.e(TAG, "Could not prepare adhan asset: " + sound + "/" + prayerKey, error);
             notifyPlaybackFailure("asset-or-prepare-error", "تعذّر فتح أو تجهيز ملف الأذان المحدد.");
+            stopSelf();
+        }
+    }
+
+    private void startPreparedPlayer(MediaPlayer prepared) {
+        try {
+            prepared.start();
+            playbackStarted = true;
+            playing = true;
+            recordPlaybackState("playing", "");
+            Log.i(TAG, "Adhan playback started: " + currentSound + "/" + currentPrayerKey);
+            startFaceDownSensorIfEnabled();
+        } catch (IllegalStateException error) {
+            recordPlaybackState("playback-start-error", error.toString());
+            Log.e(TAG, "MediaPlayer could not start", error);
+            notifyPlaybackFailure("playback-start-error", "تعذّر بدء تشغيل ملف الأذان.");
             stopSelf();
         }
     }
@@ -539,14 +549,19 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
                 .apply();
     }
 
-    private void releasePlayer() {
-        handler.removeCallbacks(preparationTimeout);
+    private void clearAudioFocusRecovery() {
         handler.removeCallbacks(audioFocusRecoveryTimeout);
         pausedForAudioFocus = false;
         audioFocusLostAt = 0L;
+    }
+
+    private void releasePlayer() {
+        handler.removeCallbacks(preparationTimeout);
+        clearAudioFocusRecovery();
         preparingPlayer = null;
         preparationStartedAt = 0L;
         playerPrepared = false;
+        playbackStarted = false;
         if (sensorManager != null) sensorManager.unregisterListener(this);
         handler.removeCallbacks(stopIfStillFaceDown);
         faceDownStopPending = false;

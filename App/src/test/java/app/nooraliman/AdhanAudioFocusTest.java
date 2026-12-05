@@ -1,0 +1,103 @@
+package app.nooraliman;
+
+import android.content.Intent;
+import android.hardware.Sensor;
+import android.hardware.SensorManager;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
+import android.os.Looper;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.android.controller.ServiceController;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowMediaPlayer;
+import org.robolectric.shadows.ShadowSensor;
+import org.robolectric.shadows.ShadowSensorManager;
+import org.robolectric.util.ReflectionHelpers;
+
+import java.time.Duration;
+
+import static android.media.AudioManager.*;
+import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35)
+public class AdhanAudioFocusTest {
+    private ServiceController<AdhanPlaybackService> controller;
+    private AdhanPlaybackService service;
+    private ShadowSensorManager sensors;
+    private MediaPlayer player;
+    private AudioManager.OnAudioFocusChangeListener focus;
+
+    @Before public void startPreparing() {
+        ShadowMediaPlayer.setMediaInfoProvider(source -> new ShadowMediaPlayer.MediaInfo(60_000, -1));
+        controller = Robolectric.buildService(AdhanPlaybackService.class);
+        service = controller.get();
+        sensors = shadowOf(service.getSystemService(SensorManager.class));
+        sensors.addSensor(ShadowSensor.newInstance(Sensor.TYPE_GRAVITY));
+        controller.create();
+        AlarmPrefs.get(service).edit().putBoolean("stopAdhanFaceDown", true).apply();
+        service.onStartCommand(new Intent(AdhanPlaybackService.ACTION_PLAY)
+                .putExtra(PrayerAlarmScheduler.EXTRA_PREVIEW, true), 0, 1);
+        player = ReflectionHelpers.getField(service, "player");
+        focus = ReflectionHelpers.getField(service, "focusListener");
+        assertNotNull(player);
+    }
+
+    @After public void destroy() {
+        if (controller != null) controller.destroy();
+    }
+
+    @Test public void preparationDuringFocusLossDefersStartAndEnablesSensorOnGain() {
+        focus.onAudioFocusChange(AUDIOFOCUS_LOSS_TRANSIENT);
+        shadowOf(player).invokePreparedListener();
+
+        assertFalse(shadowOf(service).isStoppedBySelf());
+        assertFalse(player.isPlaying());
+        assertFalse(sensors.getListeners().contains(service));
+
+        focus.onAudioFocusChange(AUDIOFOCUS_GAIN);
+
+        assertTrue(player.isPlaying());
+        assertTrue(sensors.getListeners().contains(service));
+    }
+
+    @Test public void duplicateLossDoesNotExtendDeadlineAndLateGainCannotStartReleasedPlayer() {
+        focus.onAudioFocusChange(AUDIOFOCUS_LOSS_TRANSIENT);
+        shadowOf(player).invokePreparedListener();
+        advance(20);
+        focus.onAudioFocusChange(AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK);
+        advance(9);
+        assertFalse(shadowOf(service).isStoppedBySelf());
+
+        advance(1);
+
+        assertTrue(shadowOf(service).isStoppedBySelf());
+        focus.onAudioFocusChange(AUDIOFOCUS_GAIN);
+        assertFalse(AdhanPlaybackService.isPlaying());
+    }
+
+    @Test public void gainCancelsOriginalDeadlineAndNextLossGetsItsOwnWindow() {
+        focus.onAudioFocusChange(AUDIOFOCUS_LOSS_TRANSIENT);
+        shadowOf(player).invokePreparedListener();
+        advance(20);
+        focus.onAudioFocusChange(AUDIOFOCUS_GAIN);
+        focus.onAudioFocusChange(AUDIOFOCUS_LOSS_TRANSIENT);
+        advance(29);
+        assertFalse(shadowOf(service).isStoppedBySelf());
+
+        advance(1);
+
+        assertTrue(shadowOf(service).isStoppedBySelf());
+    }
+
+    private static void advance(long seconds) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds));
+    }
+}

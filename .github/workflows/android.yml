@@ -158,7 +158,7 @@ jobs:
             test -s "$asset"
             duration="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$asset")"
             python3 -c "import sys; d=float(sys.argv[1]); assert d > 15, f'Audio duration suspiciously short: {d}s'" "$duration"
-            ffmpeg -v error -i "$asset" -f null -
+            ffmpeg -v error -xerror -i "$asset" -f null -
             echo "Validated $asset"
           done
 
