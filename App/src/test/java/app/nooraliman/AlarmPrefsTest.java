@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.UserManager;
 
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -18,6 +20,20 @@ import static org.junit.Assert.assertTrue;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public class AlarmPrefsTest {
+    // Robolectric reuses this process across test methods; isolate the one-time
+    // production migration guard so one test cannot suppress another test migration.
+    @Before public void resetMigrationGuardBeforeTest() { setMigrationChecked(false); }
+    @After public void resetMigrationGuardAfterTest() { setMigrationChecked(false); }
+
+    private static void setMigrationChecked(boolean value) {
+        try {
+            java.lang.reflect.Field field = AlarmPrefs.class.getDeclaredField("migrationChecked");
+            field.setAccessible(true);
+            field.setBoolean(null, value);
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError("Could not reset AlarmPrefs test state", error);
+        }
+    }
     @Test
     public void getUsesDeviceProtectedPreferencesWithoutUnlocking() {
         Context context = RuntimeEnvironment.getApplication();

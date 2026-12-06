@@ -37,7 +37,26 @@ jobs:
           tafsir = Path('App/src/main/assets/scripts/tafsir-ui.js').read_text()
           ui = Path('App/src/main/assets/noor-aliman.html').read_text()
           js = Path('App/src/main/assets/scripts/app.js').read_text()
+          enhancements = Path('App/src/main/assets/enhancements.js').read_text()
           gradle = Path('App/build.gradle').read_text()
+          adhan_service = Path('App/src/main/java/app/nooraliman/AdhanPlaybackService.java').read_text()
+          assert 'new AudioFocusRequest.Builder(adhanAudioFocusGainType(preview))' in adhan_service, 'long-form adhan must request permanent audio focus'
+          assert 'audio-focus-not-restored' in adhan_service and 'AUDIO_FOCUS_RECOVERY_TIMEOUT_MS = 30_000L' in adhan_service, 'audio focus loss must be diagnosed with a bounded timeout'
+          assert 'requestGeneration != audioFocusRequestGeneration' in adhan_service, 'callbacks from abandoned audio-focus requests must be ignored'
+          assert 'Audio focus was not granted after MediaPlayer preparation' in adhan_service, 'audio focus must be requested only after the recording is prepared'
+          assert Path('App/src/test/java/app/nooraliman/AdhanAudioFocusTest.java').is_file(), 'audio focus lifecycle regression tests must exist'
+          adhan_assets = (
+              'Adhan_Doha_Qatar_01_Fajr_Adhan.mp3',
+              'Adhan_Doha_Qatar_02_Dhuhr_Adhan.mp3',
+              'Adhan_Doha_Qatar_03_Asr_Adhan.mp3',
+              'Adhan_Doha_Qatar_04_Maghrib_Adhan.mp3',
+              'Adhan_Doha_Qatar_05_Isha_Adhan.mp3',
+              'adhan-aqib.mp3', 'adhan-azemmour.mp3', 'adhan-makkah.mp3',
+              'adhan-quseir.mp3', 'adhan-short.ogg', 'adhan.ogg',
+          )
+          for asset in adhan_assets:
+              asset_path = Path('App/src/main/assets') / asset
+              assert asset_path.is_file() and asset_path.stat().st_size > 100_000, f'missing or suspiciously small adhan asset: {asset}'
           assert 'PREPARE_TIMEOUT_MS' in service and 'postDelayed(preparationTimeout' in service
           assert 'manager != null' in service and 'createNotificationChannel(channel)' in service
           assert 'try {\n                previous.release();\n            } catch (RuntimeException error)' in service, 'dhikr MediaPlayer release must be guarded'
@@ -51,7 +70,7 @@ jobs:
           assert 'compassCalibrate' in ui and 'حرّك الهاتف' in Path('App/src/main/assets/scripts/compass.js').read_text()
           assert 'sFajrAdhanSound' in ui and 'adhanVolume' in ui
           assert 'S.adhanFajrSound,S.adhanVolume' in js
-          assert "versionCode 31" in gradle and "versionName '1.24.1'" in gradle
+          assert "versionCode 32" in gradle and "versionName '1.24.2'" in gradle
           assert Path('App/src/main/assets/adhan-quseir.mp3').is_file()
           assert 'adhan-quseir.mp3' in js
           PY
@@ -83,6 +102,8 @@ jobs:
           activity = Path('App/src/main/java/app/nooraliman/AdhanAlertActivity.java').read_text()
           service = Path('App/src/main/java/app/nooraliman/AdhanPlaybackService.java').read_text()
           main = Path('App/src/main/java/app/nooraliman/MainActivity.java').read_text()
+          js = Path('App/src/main/assets/scripts/app.js').read_text()
+          enhancements = Path('App/src/main/assets/enhancements.js').read_text()
           manifest = Path('App/src/main/AndroidManifest.xml').read_text()
           alarm_prefs = Path('App/src/main/java/app/nooraliman/AlarmPrefs.java').read_text()
           dhikr = Path('App/src/main/java/app/nooraliman/DhikrAlarmScheduler.java').read_text()
@@ -107,7 +128,18 @@ jobs:
           assert 'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK' in manifest, 'mediaPlayback FGS permission is required'
           assert 'android:name=".AdhanAlertActivity"' in manifest, 'lock-screen adhan activity must be declared'
           assert 'class AdhanAlertActivity extends Activity' in activity, 'lock-screen adhan activity implementation must exist'
+          assert 'android.permission.USE_FULL_SCREEN_INTENT' in manifest, 'Android 14+ full-screen intent special access must be declared'
+          assert 'android.permission.SYSTEM_ALERT_WINDOW' not in manifest, 'lock-screen adhan must use Full-screen Intent, not broad overlay access'
           assert 'setFullScreenIntent(fullScreen, true)' in service and 'AdhanAlertActivity.class' in service, 'full-screen alert must be launched from the playback service notification'
+          assert 'if (!preview && canUseFullScreen)' in service and 'canUseFullScreenIntent()' in service, 'full-screen launch must respect Android 14+ special-access state'
+          assert 'public boolean canUseFullScreenIntent()' in main and 'Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT' in main, 'full-screen permission status and system settings entry must be exposed'
+          assert 'requestFullScreenIntentAccess()' in main and 'fullScreenIntentPermission' in main, 'full-screen permission must be actionable and diagnosed'
+          enhancements = Path('App/src/main/assets/enhancements.js').read_text()
+          assert 'function syncFullScreenAccessStatus()' in enhancements and 'NativeAlarms.canUseFullScreenIntent()' in enhancements and 'fullScreenAccessButton' in enhancements, 'settings must show the live full-screen permission state and open its system settings'
+          assert "id:'fullscreen'" in enhancements and "safeCheck('canUseFullScreenIntent')" in enhancements, 'permission centre must include full-screen intent access'
+          assert 'isAdhanPlaybackActive' in enhancements, 'stop control must remain visible during temporary audio-focus recovery'
+          assert 'diagFullscreenButton' in js and 'diagFullscreen' in js, 'permission center must display and open full-screen access settings'
+          assert 'setShowWhenLocked(true)' in activity and 'setTurnScreenOn(true)' in activity, 'lock-screen activity must turn the display on when permitted'
           assert 'AdhanAlertActivity' not in receiver, 'receiver must not launch the lock-screen activity directly'
           receiver_decl = re.search(r'<receiver\s+android:name="\.DeviceEventReceiver"([^>]*)>', manifest)
           assert receiver_decl and 'android:permission' not in receiver_decl.group(1), 'DeviceEventReceiver must not restrict BOOT_COMPLETED sender permission'
@@ -120,6 +152,32 @@ jobs:
           finally_block = receiver[receiver.index('        } finally {'):]
           assert 'PrayerAlarmScheduler.schedule(context, true)' in finally_block and 'DhikrAlarmScheduler.schedule(context)' in finally_block, 'prayer and dhikr chaining must remain in finally'
           PY
+
+      - name: Validate bundled adhan audio recordings
+        run: |
+          set -euo pipefail
+          if ! command -v ffprobe >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          for asset in \
+            App/src/main/assets/Adhan_Doha_Qatar_01_Fajr_Adhan.mp3 \
+            App/src/main/assets/Adhan_Doha_Qatar_02_Dhuhr_Adhan.mp3 \
+            App/src/main/assets/Adhan_Doha_Qatar_03_Asr_Adhan.mp3 \
+            App/src/main/assets/Adhan_Doha_Qatar_04_Maghrib_Adhan.mp3 \
+            App/src/main/assets/Adhan_Doha_Qatar_05_Isha_Adhan.mp3 \
+            App/src/main/assets/adhan-aqib.mp3 \
+            App/src/main/assets/adhan-azemmour.mp3 \
+            App/src/main/assets/adhan-makkah.mp3 \
+            App/src/main/assets/adhan-quseir.mp3 \
+            App/src/main/assets/adhan-short.ogg \
+            App/src/main/assets/adhan.ogg; do
+            test -s "$asset"
+            duration="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$asset")"
+            python3 -c "import sys; d=float(sys.argv[1]); assert d > 15, f'Audio duration suspiciously short: {d}s'" "$duration"
+            ffmpeg -v error -xerror -i "$asset" -f null -
+            echo "Validated $asset"
+          done
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -136,6 +194,7 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Restore signing keystore
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           NOOR_ALIMAN_KEYSTORE_BASE64: ${{ secrets.NOOR_ALIMAN_KEYSTORE_BASE64 }}
         run: |
@@ -145,7 +204,44 @@ jobs:
           test -s "$RUNNER_TEMP/noor-aliman-release.jks"
           chmod 600 "$RUNNER_TEMP/noor-aliman-release.jks"
 
+      - name: Create CI-only Release keystore (untrusted branches)
+        if: github.ref != 'refs/heads/main' || github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/noor-aliman-ci.jks" \
+            -storepass android -keypass android \
+            -alias noor-aliman -keyalg RSA -keysize 2048 -validity 2 \
+            -dname "CN=Noor Al-Iman CI,O=Noor Al-Iman,C=SD"
+          chmod 600 "$RUNNER_TEMP/noor-aliman-ci.jks"
+
+      - name: Run unit tests and build Debug and CI-signed Release APKs (untrusted branches)
+        if: github.ref != 'refs/heads/main' || github.event_name == 'pull_request'
+        env:
+          NOOR_ALIMAN_KEYSTORE: ${{ runner.temp }}/noor-aliman-ci.jks
+          NOOR_ALIMAN_STORE_PASSWORD: android
+          NOOR_ALIMAN_KEY_PASSWORD: android
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon clean testDebugUnitTest assembleDebug assembleRelease
+
+      - name: Verify CI-only Release APK signature (untrusted branches)
+        if: github.ref != 'refs/heads/main' || github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          APK="App/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+
+      - name: Remove CI-only signing keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/noor-aliman-ci.jks"
+
       - name: Run available unit tests and build signed Release APK
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           NOOR_ALIMAN_KEYSTORE: ${{ runner.temp }}/noor-aliman-release.jks
           NOOR_ALIMAN_STORE_PASSWORD: ${{ secrets.NOOR_ALIMAN_STORE_PASSWORD }}
@@ -156,6 +252,7 @@ jobs:
           ./gradlew --no-daemon clean testDebugUnitTest assembleRelease
 
       - name: Verify APK signature
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: |
           set -euo pipefail
           APK="App/build/outputs/apk/release/app-release.apk"
@@ -163,17 +260,18 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
-          RELEASE_APK="App/build/outputs/apk/release/Noor-Al-Iman-v1.24.1.apk"
+          RELEASE_APK="App/build/outputs/apk/release/Noor-Al-Iman-v1.24.2.apk"
           cp "$APK" "$RELEASE_APK"
           sha256sum "$RELEASE_APK" > "$RELEASE_APK.sha256"
 
       - name: Upload signed Release APK
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: actions/upload-artifact@v4
         with:
-          name: noor-al-iman-v1.24.1-signed-apk
+          name: noor-al-iman-v1.24.2-signed-apk
           path: |
-            App/build/outputs/apk/release/Noor-Al-Iman-v1.24.1.apk
-            App/build/outputs/apk/release/Noor-Al-Iman-v1.24.1.apk.sha256
+            App/build/outputs/apk/release/Noor-Al-Iman-v1.24.2.apk
+            App/build/outputs/apk/release/Noor-Al-Iman-v1.24.2.apk.sha256
           if-no-files-found: error
           retention-days: 30
 
@@ -624,36 +722,38 @@ jobs:
           prerelease: false
 
 
-  publish-v1-24-1:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'Publish v1.24.1 release')
+  publish-v1-24-2:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'Publish v1.24.2 release')
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Download signed v1.24.1 APK artifact
+      - name: Download signed v1.24.2 APK artifact
         uses: actions/download-artifact@v4
         with:
-          name: noor-al-iman-v1.24.1-signed-apk
+          name: noor-al-iman-v1.24.2-signed-apk
           path: release-assets
-      - name: Publish Noor Al-Iman v1.24.1 GitHub Release
+
+      - name: Publish Noor Al-Iman v1.24.2 GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.24.1
-          name: Noor Al-Iman v1.24.1
+          tag_name: v1.24.2
+          name: Noor Al-Iman v1.24.2
           target_commitish: ${{ github.sha }}
           body: |
-            نور الإيمان 1.24.1 — صيانة الاستقرار وتحسين تشخيص الأخطاء.
+            نور الإيمان 1.24.2 — موثوقية تشغيل الأذان والتنبيهات.
 
-            - حماية تحرير مشغل MediaPlayer عند إيقاف تشغيل خدمة الأذكار، مع تسجيل أخطاء التنظيف بدلاً من إسقاط الخدمة.
-            - تسجيل أخطاء تحميل تفسير السعدي وإعدادات WebView المحفوظة مع الإبقاء على قيم الرجوع الحالية.
-            - إضافة فحوصات CI تمنع تراجع هذه الإصلاحات.
-            - الحفاظ على الأذونات وملفات الصوت وإعدادات التوقيع وهوية التطبيق.
+            - تأجيل طلب Audio Focus إلى ما بعد تجهيز ملف الأذان، مع Listener مستقل لكل طلب وتجاهل callbacks القديمة.
+            - تحسين استعادة التشغيل بعد فقدان التركيز مؤقتاً، مع مهلة 30 ثانية وWakeLock محدود وإبقاء زر الإيقاف متاحاً.
+            - تحسين ترحيل جداول الأذكار ومنع تشغيل تنبيه قديم بعد تغيير إعدادات الفاصل.
+            - مراجعة Full-screen intent على Android 14+، وإظهار حالة الإذن وفتح إعداداته مع إشعار بديل عند رفضه.
+            - تشغيل اختبارات Debug وRelease المصغّر في CI للفروع بمفتاح مؤقت، وحصر توقيع الإنتاج في main.
 
-            اجتاز البناء والاختبارات الآلية والتحقق من توقيع APK عبر GitHub Actions. يلزم اختبار ميداني على أجهزة Android للتحقق من سلوك الصوت والتنبيهات في ظروف الاستخدام الفعلية.
+            اجتاز الإصدار اختبارات CI والبناء والتحقق من توقيع APK. لم يُجرَ اختبار شامل على هاتف فعلي Android 13–15؛ يظل التحقق الميداني من شاشة القفل وDoze وإدارة البطارية مطلوباً.
           files: |
-            release-assets/Noor-Al-Iman-v1.24.1.apk
-            release-assets/Noor-Al-Iman-v1.24.1.apk.sha256
+            release-assets/Noor-Al-Iman-v1.24.2.apk
+            release-assets/Noor-Al-Iman-v1.24.2.apk.sha256
           fail_on_unmatched_files: true
           draft: false
           prerelease: false
