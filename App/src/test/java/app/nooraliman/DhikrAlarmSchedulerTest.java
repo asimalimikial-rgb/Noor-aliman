@@ -125,6 +125,26 @@ public class DhikrAlarmSchedulerTest {
                 true, 950_000L, 1_000_000L, true));
     }
 
+    @Test public void retainsDueAlarmSignatureWhenReplacementFailsWithinDozeGrace() {
+        assertTrue(DhikrAlarmScheduler.shouldRetainPendingOccurrence(
+                true, 950_000L, 1_000_000L, "v2|15|06:00|22:00|UTC"));
+    }
+
+    @Test public void retainsDeliveryEvidenceAfterTimestampWasClearedForRetry() {
+        assertTrue(DhikrAlarmScheduler.shouldRetainPendingOccurrence(
+                true, 0L, 1_000_000L, "15|06:00|22:00|UTC"));
+    }
+
+    @Test public void doesNotRetainMissingOrExpiredPendingOccurrenceEvidence() {
+        long now = 10_000_000L;
+        assertFalse(DhikrAlarmScheduler.shouldRetainPendingOccurrence(
+                false, now, now, "v2|15|06:00|22:00|UTC"));
+        assertFalse(DhikrAlarmScheduler.shouldRetainPendingOccurrence(
+                true, now - 90 * 60_000L - 1L, now, "v2|15|06:00|22:00|UTC"));
+        assertFalse(DhikrAlarmScheduler.shouldRetainPendingOccurrence(
+                true, now, now, ""));
+    }
+
     @Test public void keepsInexactDhikrAlarmWithinExtendedDozeDeliveryWindow() {
         assertTrue(DhikrAlarmScheduler.shouldKeepScheduled(
                 true, 5_000_000L, 10_000_000L, true));
