@@ -104,6 +104,12 @@ final class DhikrAlarmScheduler {
         return scheduledAt == correctedNextAt;
     }
 
+    static boolean shouldPlayScheduledOccurrence(boolean dhikrEnabled,
+                                                 boolean inWindow,
+                                                 boolean scheduledSettingsMatch) {
+        return dhikrEnabled && inWindow && scheduledSettingsMatch;
+    }
+
     private static String legacyScheduleSignature(android.content.SharedPreferences prefs) {
         return String.format(Locale.US, "%d|%s|%s|%s",
                 prefs.getInt("dhikrEvery", 15),
@@ -140,10 +146,14 @@ final class DhikrAlarmScheduler {
 
     static void fire(Context context) {
         android.content.SharedPreferences prefs = prefs(context);
+        String deliveredSignature = prefs.getString(SIGNATURE, "");
+        boolean currentSettingsMatch = scheduleSignature(prefs).equals(deliveredSignature)
+                || legacyScheduleSignature(prefs).equals(deliveredSignature);
         // The alarm has been consumed. Clear its identity before scheduling the next interval.
         prefs.edit().remove(SIGNATURE).remove(NEXT_AT).apply();
         if (!prefs.getBoolean("dhikrOn", false)) return;
-        if (inWindow(System.currentTimeMillis(), prefs)) {
+        if (shouldPlayScheduledOccurrence(true,
+                inWindow(System.currentTimeMillis(), prefs), currentSettingsMatch)) {
             Intent service = new Intent(context, DhikrPlaybackService.class)
                     .setAction(DhikrPlaybackService.ACTION_PLAY)
                     .putExtra(EXTRA_TYPE, prefs.getString("dhikrType", "subhan"))
