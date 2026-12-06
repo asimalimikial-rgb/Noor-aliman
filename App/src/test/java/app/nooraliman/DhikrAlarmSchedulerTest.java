@@ -102,4 +102,59 @@ public class DhikrAlarmSchedulerTest {
         }
     }
 
+    // Regression: after the last overnight dhikr (06:00), the next one must be
+    // tonight at 22:00, not tomorrow night (which skipped every other night).
+    @Test public void overnightWindowResumesTheSameEveningAfterItEnds() {
+        assertOvernightNext(2026, Calendar.NOVEMBER, 23, 6, 0,
+                2026, Calendar.NOVEMBER, 23, 22, 0);
+    }
+
+    @Test public void overnightWindowDuringDaytimeGapStartsTonight() {
+        assertOvernightNext(2026, Calendar.NOVEMBER, 23, 12, 0,
+                2026, Calendar.NOVEMBER, 23, 22, 0);
+    }
+
+    @Test public void daytimeWindowAfterItEndsStartsTomorrow() {
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+            SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences(
+                    "dhikr_day_after_end_test", Context.MODE_PRIVATE);
+            prefs.edit().clear().putInt("dhikrEvery", 15)
+                    .putString("dhikrFrom", "06:00").putString("dhikrTo", "22:00").commit();
+            Calendar now = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+            now.clear();
+            now.set(2026, Calendar.NOVEMBER, 23, 22, 5, 0);
+            Calendar expected = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+            expected.clear();
+            expected.set(2026, Calendar.NOVEMBER, 24, 6, 0, 0);
+            assertEquals(expected.getTimeInMillis(),
+                    DhikrAlarmScheduler.nextAt(now.getTimeInMillis(), prefs));
+        } finally {
+            TimeZone.setDefault(previous);
+        }
+    }
+
+    private static void assertOvernightNext(int y, int mo, int d, int h, int mi,
+                                            int ey, int emo, int ed, int eh, int emi) {
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+            SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences(
+                    "dhikr_overnight_gap_test", Context.MODE_PRIVATE);
+            prefs.edit().clear().putInt("dhikrEvery", 15)
+                    .putString("dhikrFrom", "22:00").putString("dhikrTo", "06:00").commit();
+            Calendar now = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+            now.clear();
+            now.set(y, mo, d, h, mi, 0);
+            Calendar expected = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+            expected.clear();
+            expected.set(ey, emo, ed, eh, emi, 0);
+            assertEquals(expected.getTimeInMillis(),
+                    DhikrAlarmScheduler.nextAt(now.getTimeInMillis(), prefs));
+        } finally {
+            TimeZone.setDefault(previous);
+        }
+    }
+
 }
