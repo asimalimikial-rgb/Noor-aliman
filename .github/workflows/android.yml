@@ -102,6 +102,7 @@ jobs:
           activity = Path('App/src/main/java/app/nooraliman/AdhanAlertActivity.java').read_text()
           service = Path('App/src/main/java/app/nooraliman/AdhanPlaybackService.java').read_text()
           main = Path('App/src/main/java/app/nooraliman/MainActivity.java').read_text()
+          enhancements = Path('App/src/main/assets/enhancements.js').read_text()
           manifest = Path('App/src/main/AndroidManifest.xml').read_text()
           alarm_prefs = Path('App/src/main/java/app/nooraliman/AlarmPrefs.java').read_text()
           dhikr = Path('App/src/main/java/app/nooraliman/DhikrAlarmScheduler.java').read_text()
