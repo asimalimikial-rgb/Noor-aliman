@@ -27,9 +27,9 @@ public class DhikrAlarmSchedulerTest {
                 false, 1_100_000L, 1_000_000L, true));
     }
 
-    @Test public void migratesRecentlyDueLegacyAlarmWithoutReplacingDelivery() {
+    @Test public void rearmsNextOccurrenceInsteadOfPromotingAlreadyDueLegacyAlarm() {
         long now = 10_000_000L;
-        assertTrue(DhikrAlarmScheduler.shouldMigrateLegacySchedule(
+        assertFalse(DhikrAlarmScheduler.shouldMigrateLegacySchedule(
                 true, now - 5 * 60_000L, now, now + 15 * 60_000L, true));
     }
 
