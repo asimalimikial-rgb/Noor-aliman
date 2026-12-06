@@ -60,6 +60,8 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
     private String currentPrayerKey = "";
     private AudioManager audioManager;
     private AudioFocusRequest focusRequest;
+    private AudioManager.OnAudioFocusChangeListener activeFocusListener;
+    private long audioFocusRequestGeneration;
     private boolean hasAudioFocus;
     private boolean playerPrepared;
     private boolean playbackStarted;
@@ -94,7 +96,7 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
         releasePlayer();
         stopSelf();
     };
-    private final AudioManager.OnAudioFocusChangeListener focusListener = change -> {
+    private void handleAudioFocusChange(int change) {
         MediaPlayer active = player;
         if (change == AudioManager.AUDIOFOCUS_GAIN) {
             hasAudioFocus = true;
@@ -164,7 +166,7 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
             Log.w(TAG, "Permanent audio focus loss; stopping adhan playback");
             stopSelf();
         }
-    };
+    }
 
     static boolean isPlaying() { return playing; }
 
@@ -338,15 +340,24 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
         AudioAttributes attributes = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
+        final long requestGeneration = ++audioFocusRequestGeneration;
+        AudioManager.OnAudioFocusChangeListener requestListener = change -> {
+            if (requestGeneration != audioFocusRequestGeneration) {
+                Log.d(TAG, "Ignoring stale audio-focus callback from request " + requestGeneration);
+                return;
+            }
+            handleAudioFocusChange(change);
+        };
+        activeFocusListener = requestListener;
         int result;
         if (Build.VERSION.SDK_INT >= 26) {
             focusRequest = new AudioFocusRequest.Builder(adhanAudioFocusGainType(preview))
                     .setAudioAttributes(attributes)
-                    .setOnAudioFocusChangeListener(focusListener, handler)
+                    .setOnAudioFocusChangeListener(requestListener, handler)
                     .setWillPauseWhenDucked(true).build();
             result = audioManager.requestAudioFocus(focusRequest);
         } else {
-            result = audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_ALARM,
+            result = audioManager.requestAudioFocus(requestListener, AudioManager.STREAM_ALARM,
                     adhanAudioFocusGainType(preview));
         }
         hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
@@ -357,15 +368,19 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
     private void abandonAudioFocus() {
         // A transient loss clears hasAudioFocus, but the request still exists and
         // must be abandoned so this service cannot receive a stale later gain.
+        AudioManager.OnAudioFocusChangeListener previousListener = activeFocusListener;
+        // Invalidate callbacks already queued by the previous request before a replacement starts.
+        audioFocusRequestGeneration++;
         if (audioManager != null) {
             if (Build.VERSION.SDK_INT >= 26 && focusRequest != null) {
                 audioManager.abandonAudioFocusRequest(focusRequest);
-            } else if (Build.VERSION.SDK_INT < 26) {
-                audioManager.abandonAudioFocus(focusListener);
+            } else if (Build.VERSION.SDK_INT < 26 && previousListener != null) {
+                audioManager.abandonAudioFocus(previousListener);
             }
         }
         hasAudioFocus = false;
         focusRequest = null;
+        activeFocusListener = null;
     }
 
     private void playAdhan(String sound, String prayerKey) {
