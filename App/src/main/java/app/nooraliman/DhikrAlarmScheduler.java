@@ -124,11 +124,12 @@ final class DhikrAlarmScheduler {
                                                long scheduledAt, long now,
                                                long correctedNextAt,
                                                boolean pendingExists) {
-        if (!legacySettingsMatch || !pendingExists || scheduledAt <= now
+        if (!legacySettingsMatch || !pendingExists || scheduledAt <= 0L
                 || scheduledAt < now - DELIVERY_GRACE) return false;
-        // A due one-shot may already have been dispatched. Re-arm the next valid
-        // occurrence instead of promoting stale metadata and assuming delivery remains armed.
-        return scheduledAt == correctedNextAt;
+        // A due legacy occurrence may still be waiting for delivery in Doze. Keep
+        // its legacy signature as evidence; a dispatched copy without extras can
+        // still be accepted only while those exact settings remain unchanged.
+        return scheduledAt <= now || scheduledAt == correctedNextAt;
     }
 
     static boolean shouldPlayScheduledOccurrence(boolean dhikrEnabled,
