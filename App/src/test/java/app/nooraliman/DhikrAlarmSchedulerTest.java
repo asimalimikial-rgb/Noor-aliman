@@ -27,6 +27,24 @@ public class DhikrAlarmSchedulerTest {
                 false, 1_100_000L, 1_000_000L, true));
     }
 
+    @Test public void rebuildsLegacyPendingAlarmAfterSchedulingAlgorithmUpgrade() {
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+            SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences(
+                    "dhikr_legacy_signature_test", Context.MODE_PRIVATE);
+            prefs.edit().clear().putInt("dhikrEvery", 15)
+                    .putString("dhikrFrom", "06:00").putString("dhikrTo", "22:00").commit();
+            String currentSignature = DhikrAlarmScheduler.scheduleSignature(prefs);
+            assertEquals("v2|15|06:00|22:00|UTC", currentSignature);
+            assertFalse(DhikrAlarmScheduler.shouldKeepScheduled(
+                    currentSignature.equals("15|06:00|22:00|UTC"),
+                    1_100_000L, 1_000_000L, true));
+        } finally {
+            TimeZone.setDefault(previous);
+        }
+    }
+
     @Test public void rebuildsWhenPendingIntentIsMissing() {
         assertFalse(DhikrAlarmScheduler.shouldKeepScheduled(
                 true, 1_100_000L, 1_000_000L, false));
