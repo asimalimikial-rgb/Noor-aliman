@@ -110,6 +110,13 @@ final class DhikrAlarmScheduler {
         return dhikrEnabled && inWindow && scheduledSettingsMatch;
     }
 
+    static boolean isScheduleCompatible(String deliveredSignature,
+                                        android.content.SharedPreferences prefs) {
+        if (deliveredSignature == null || deliveredSignature.isEmpty()) return false;
+        return scheduleSignature(prefs).equals(deliveredSignature)
+                || legacyScheduleSignature(prefs).equals(deliveredSignature);
+    }
+
     private static String legacyScheduleSignature(android.content.SharedPreferences prefs) {
         return String.format(Locale.US, "%d|%s|%s|%s",
                 prefs.getInt("dhikrEvery", 15),
@@ -147,8 +154,7 @@ final class DhikrAlarmScheduler {
     static void fire(Context context) {
         android.content.SharedPreferences prefs = prefs(context);
         String deliveredSignature = prefs.getString(SIGNATURE, "");
-        boolean currentSettingsMatch = scheduleSignature(prefs).equals(deliveredSignature)
-                || legacyScheduleSignature(prefs).equals(deliveredSignature);
+        boolean currentSettingsMatch = isScheduleCompatible(deliveredSignature, prefs);
         // The alarm has been consumed. Clear its identity before scheduling the next interval.
         prefs.edit().remove(SIGNATURE).remove(NEXT_AT).apply();
         boolean enabled = prefs.getBoolean("dhikrOn", false);
