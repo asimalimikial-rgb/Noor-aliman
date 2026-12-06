@@ -129,6 +129,7 @@ jobs:
           assert 'android:name=".AdhanAlertActivity"' in manifest, 'lock-screen adhan activity must be declared'
           assert 'class AdhanAlertActivity extends Activity' in activity, 'lock-screen adhan activity implementation must exist'
           assert 'android.permission.USE_FULL_SCREEN_INTENT' in manifest, 'Android 14+ full-screen intent special access must be declared'
+          assert 'android.permission.SYSTEM_ALERT_WINDOW' not in manifest, 'lock-screen adhan must use Full-screen Intent, not broad overlay access'
           assert 'setFullScreenIntent(fullScreen, true)' in service and 'AdhanAlertActivity.class' in service, 'full-screen alert must be launched from the playback service notification'
           assert 'if (!preview && canUseFullScreen)' in service and 'canUseFullScreenIntent()' in service, 'full-screen launch must respect Android 14+ special-access state'
           assert 'public boolean canUseFullScreenIntent()' in main and 'Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT' in main, 'full-screen permission status and system settings entry must be exposed'
