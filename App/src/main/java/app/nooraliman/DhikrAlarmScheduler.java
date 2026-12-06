@@ -158,7 +158,10 @@ final class DhikrAlarmScheduler {
             date.setTimeInMillis(candidate);
             int minute = date.get(Calendar.HOUR_OF_DAY) * 60 + date.get(Calendar.MINUTE);
             if (inside(minute, start, end)) return candidate;
-            if (start < end && minute < start) {
+            // Outside the window and before today's start (a daytime window
+            // before it opens, or the daytime gap of an overnight window):
+            // the window opens later today, not tomorrow.
+            if (minute < start) {
                 date.set(Calendar.HOUR_OF_DAY, start / 60);
                 date.set(Calendar.MINUTE, start % 60);
             } else {
