@@ -50,6 +50,55 @@ public class DhikrAlarmSchedulerTest {
         assertFalse(DhikrAlarmScheduler.shouldPlayScheduledOccurrence(true, false, true));
     }
 
+    @Test public void deliveredCurrentSignatureMatchesCurrentSettings() {
+        Context context = RuntimeEnvironment.getApplication();
+        SharedPreferences prefs = context.getSharedPreferences(
+                "dhikr_current_signature_test", Context.MODE_PRIVATE);
+        prefs.edit().clear().putInt("dhikrEvery", 15)
+                .putString("dhikrFrom", "06:00").putString("dhikrTo", "22:00").commit();
+        assertTrue(DhikrAlarmScheduler.isScheduleCompatible(
+                DhikrAlarmScheduler.scheduleSignature(prefs), prefs));
+    }
+
+    @Test public void deliveredSignatureIsRejectedAfterCadenceChanges() {
+        Context context = RuntimeEnvironment.getApplication();
+        SharedPreferences prefs = context.getSharedPreferences(
+                "dhikr_changed_signature_test", Context.MODE_PRIVATE);
+        prefs.edit().clear().putInt("dhikrEvery", 15)
+                .putString("dhikrFrom", "06:00").putString("dhikrTo", "22:00").commit();
+        String delivered = DhikrAlarmScheduler.scheduleSignature(prefs);
+        prefs.edit().putInt("dhikrEvery", 30).commit();
+        assertFalse(DhikrAlarmScheduler.isScheduleCompatible(delivered, prefs));
+    }
+
+    @Test public void matchingLegacySignatureRemainsCompatibleUntilSettingsChange() {
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+            Context context = RuntimeEnvironment.getApplication();
+            SharedPreferences prefs = context.getSharedPreferences(
+                    "dhikr_legacy_signature_test", Context.MODE_PRIVATE);
+            prefs.edit().clear().putInt("dhikrEvery", 15)
+                    .putString("dhikrFrom", "06:00").putString("dhikrTo", "22:00").commit();
+            assertTrue(DhikrAlarmScheduler.isScheduleCompatible(
+                    "15|06:00|22:00|UTC", prefs));
+            prefs.edit().putString("dhikrTo", "21:00").commit();
+            assertFalse(DhikrAlarmScheduler.isScheduleCompatible(
+                    "15|06:00|22:00|UTC", prefs));
+        } finally {
+            TimeZone.setDefault(previous);
+        }
+    }
+
+    @Test public void missingDeliveredSignatureIsNotCompatible() {
+        Context context = RuntimeEnvironment.getApplication();
+        SharedPreferences prefs = context.getSharedPreferences(
+                "dhikr_missing_signature_test", Context.MODE_PRIVATE);
+        prefs.edit().clear().commit();
+        assertFalse(DhikrAlarmScheduler.isScheduleCompatible("", prefs));
+        assertFalse(DhikrAlarmScheduler.isScheduleCompatible(null, prefs));
+    }
+
     @Test public void rebuildsLegacyOvernightAlarmThatSkipsTonight() {
         long now = 10_000_000L;
         long tonight = now + 10 * 60 * 60_000L;
