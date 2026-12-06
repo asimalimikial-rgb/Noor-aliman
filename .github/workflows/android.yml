@@ -37,6 +37,7 @@ jobs:
           tafsir = Path('App/src/main/assets/scripts/tafsir-ui.js').read_text()
           ui = Path('App/src/main/assets/noor-aliman.html').read_text()
           js = Path('App/src/main/assets/scripts/app.js').read_text()
+          enhancements = Path('App/src/main/assets/enhancements.js').read_text()
           gradle = Path('App/build.gradle').read_text()
           adhan_service = Path('App/src/main/java/app/nooraliman/AdhanPlaybackService.java').read_text()
           assert 'new AudioFocusRequest.Builder(adhanAudioFocusGainType(preview))' in adhan_service, 'long-form adhan must request permanent audio focus'
@@ -122,7 +123,14 @@ jobs:
           assert 'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK' in manifest, 'mediaPlayback FGS permission is required'
           assert 'android:name=".AdhanAlertActivity"' in manifest, 'lock-screen adhan activity must be declared'
           assert 'class AdhanAlertActivity extends Activity' in activity, 'lock-screen adhan activity implementation must exist'
+          assert 'android.permission.USE_FULL_SCREEN_INTENT' in manifest, 'Android 14+ full-screen intent special access must be declared'
           assert 'setFullScreenIntent(fullScreen, true)' in service and 'AdhanAlertActivity.class' in service, 'full-screen alert must be launched from the playback service notification'
+          assert 'if (!preview && canUseFullScreen)' in service and 'canUseFullScreenIntent()' in service, 'full-screen launch must respect Android 14+ special-access state'
+          assert 'public boolean canUseFullScreenIntent()' in main and 'Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT' in main, 'full-screen permission status and system settings entry must be exposed'
+          assert 'requestFullScreenIntentAccess()' in main and 'fullScreenIntentPermission' in main, 'full-screen permission must be actionable and diagnosed'
+          assert 'isAdhanPlaybackActive' in enhancements, 'stop control must remain visible during temporary audio-focus recovery'
+          assert 'diagFullscreenButton' in js and 'diagFullscreen' in js, 'permission center must display and open full-screen access settings'
+          assert 'setShowWhenLocked(true)' in activity and 'setTurnScreenOn(true)' in activity, 'lock-screen activity must turn the display on when permitted'
           assert 'AdhanAlertActivity' not in receiver, 'receiver must not launch the lock-screen activity directly'
           receiver_decl = re.search(r'<receiver\s+android:name="\.DeviceEventReceiver"([^>]*)>', manifest)
           assert receiver_decl and 'android:permission' not in receiver_decl.group(1), 'DeviceEventReceiver must not restrict BOOT_COMPLETED sender permission'
