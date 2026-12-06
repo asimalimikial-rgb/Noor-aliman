@@ -96,6 +96,20 @@ public class DhikrAlarmSchedulerTest {
         assertFalse(DhikrAlarmScheduler.isDeliveryIdentityValid(0L, 950_000L, false));
     }
 
+    @Test public void queuedOldDeliveryCannotConsumeReplacementScheduleMetadata() {
+        Context context = RuntimeEnvironment.getApplication();
+        SharedPreferences prefs = context.getSharedPreferences(
+                "dhikr_queued_delivery_identity_test", Context.MODE_PRIVATE);
+        prefs.edit().clear().putInt("dhikrEvery", 30)
+                .putString("dhikrFrom", "06:00").putString("dhikrTo", "22:00").commit();
+        String currentSignature = DhikrAlarmScheduler.scheduleSignature(prefs);
+
+        assertFalse(DhikrAlarmScheduler.isCurrentDelivery(
+                currentSignature, prefs, 950_000L, 1_100_000L));
+        assertTrue(DhikrAlarmScheduler.isCurrentDelivery(
+                currentSignature, prefs, 1_100_000L, 1_100_000L));
+    }
+
     @Test public void legacyBroadcastWithoutExtrasRequiresMatchingLegacySignature() {
         assertTrue(DhikrAlarmScheduler.isDeliveryIdentityValid(0L, 950_000L, true));
         assertFalse(DhikrAlarmScheduler.isDeliveryIdentityValid(0L, 0L, true));
