@@ -1219,7 +1219,7 @@ document.head.append(settingsHubStyle);
   });
   document.body.append(adhanStopBar);
   const refreshAdhanStopBar = () => {
-    adhanStopBar.hidden = !(window.NativeAlarms?.isAdhanPlaying?.());
+    adhanStopBar.hidden = !(window.NativeAlarms?.isAdhanPlaybackActive?.());
   };
   let adhanBarTimer = 0;
   const stopAdhanBarPolling = () => { if (adhanBarTimer) clearTimeout(adhanBarTimer); adhanBarTimer = 0; };
