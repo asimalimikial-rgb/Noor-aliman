@@ -168,7 +168,11 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
 
     static boolean isPlaying() { return playing; }
 
-    static int adhanAudioFocusGainType() { return AudioManager.AUDIOFOCUS_GAIN; }
+    static int adhanAudioFocusGainType() { return adhanAudioFocusGainType(false); }
+
+    static int adhanAudioFocusGainType(boolean preview) {
+        return preview ? AudioManager.AUDIOFOCUS_GAIN_TRANSIENT : AudioManager.AUDIOFOCUS_GAIN;
+    }
     static long audioFocusRecoveryTimeoutMs() { return AUDIO_FOCUS_RECOVERY_TIMEOUT_MS; }
 
     static boolean shouldPauseForAudioFocusChange(int change) {
@@ -336,14 +340,14 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
         int result;
         if (Build.VERSION.SDK_INT >= 26) {
-            focusRequest = new AudioFocusRequest.Builder(adhanAudioFocusGainType())
+            focusRequest = new AudioFocusRequest.Builder(adhanAudioFocusGainType(preview))
                     .setAudioAttributes(attributes)
                     .setOnAudioFocusChangeListener(focusListener, handler)
                     .setWillPauseWhenDucked(true).build();
             result = audioManager.requestAudioFocus(focusRequest);
         } else {
             result = audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_ALARM,
-                    adhanAudioFocusGainType());
+                    adhanAudioFocusGainType(preview));
         }
         hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
         if (!hasAudioFocus) Log.w(TAG, "Audio focus request denied: " + result);
