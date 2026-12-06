@@ -43,6 +43,11 @@ public class AdhanPlaybackServiceTest {
                 AdhanPlaybackService.adhanAudioFocusGainType());
     }
 
+    @Test public void adhanPreviewRequestsTransientAudioFocus() {
+        assertEquals(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT,
+                AdhanPlaybackService.adhanAudioFocusGainType(true));
+    }
+
     @Test public void transientAudioFocusLossPausesPlayback() {
         assertTrue(AdhanPlaybackService.shouldPauseForAudioFocusChange(
                 android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT));
