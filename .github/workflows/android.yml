@@ -39,7 +39,7 @@ jobs:
           js = Path('App/src/main/assets/scripts/app.js').read_text()
           gradle = Path('App/build.gradle').read_text()
           adhan_service = Path('App/src/main/java/app/nooraliman/AdhanPlaybackService.java').read_text()
-          assert 'new AudioFocusRequest.Builder(adhanAudioFocusGainType())' in adhan_service, 'long-form adhan must request permanent audio focus'
+          assert 'new AudioFocusRequest.Builder(adhanAudioFocusGainType(preview))' in adhan_service, 'long-form adhan must request permanent audio focus'
           assert 'audio-focus-not-restored' in adhan_service and 'AUDIO_FOCUS_RECOVERY_TIMEOUT_MS = 30_000L' in adhan_service, 'audio focus loss must be diagnosed with a bounded timeout'
           adhan_assets = (
               'Adhan_Doha_Qatar_01_Fajr_Adhan.mp3',
@@ -177,6 +177,7 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Restore signing keystore
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           NOOR_ALIMAN_KEYSTORE_BASE64: ${{ secrets.NOOR_ALIMAN_KEYSTORE_BASE64 }}
         run: |
@@ -186,7 +187,15 @@ jobs:
           test -s "$RUNNER_TEMP/noor-aliman-release.jks"
           chmod 600 "$RUNNER_TEMP/noor-aliman-release.jks"
 
+      - name: Run unit tests and build Debug APK (untrusted branches)
+        if: github.ref != 'refs/heads/main' || github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon clean testDebugUnitTest assembleDebug
+
       - name: Run available unit tests and build signed Release APK
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           NOOR_ALIMAN_KEYSTORE: ${{ runner.temp }}/noor-aliman-release.jks
           NOOR_ALIMAN_STORE_PASSWORD: ${{ secrets.NOOR_ALIMAN_STORE_PASSWORD }}
@@ -197,6 +206,7 @@ jobs:
           ./gradlew --no-daemon clean testDebugUnitTest assembleRelease
 
       - name: Verify APK signature
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: |
           set -euo pipefail
           APK="App/build/outputs/apk/release/app-release.apk"
@@ -209,6 +219,7 @@ jobs:
           sha256sum "$RELEASE_APK" > "$RELEASE_APK.sha256"
 
       - name: Upload signed Release APK
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: actions/upload-artifact@v4
         with:
           name: noor-al-iman-v1.24.1-signed-apk
