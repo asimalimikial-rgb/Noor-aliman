@@ -86,7 +86,7 @@ final class DhikrAlarmScheduler {
         } catch (RuntimeException failure) {
             if (existing == null) {
                 pending.cancel();
-                prefs.edit().remove(SIGNATURE).remove(NEXT_AT)
+                prefs.edit().remove(SIGNATURE).remove(NEXT_AT).remove(DELIVERY_AT)
                         .putString("dhikrAlarmMode", "schedule_failed").apply();
             } else if (shouldRetainPendingOccurrence(true, scheduledAt, deliveryAt,
                     now, storedSignature)) {
