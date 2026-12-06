@@ -74,9 +74,14 @@ final class DhikrAlarmScheduler {
                 pending.cancel();
                 prefs.edit().remove(SIGNATURE).remove(NEXT_AT)
                         .putString("dhikrAlarmMode", "schedule_failed").apply();
-            } else {
-                // Keep the old pending token and its metadata so a later trigger can retry.
+            } else if (scheduledAt > now) {
+                // The stored trigger is still in the future, so preserve its metadata and token.
                 prefs.edit().putString("dhikrAlarmMode", "replacement_failed_old_alarm_retained").apply();
+            } else {
+                // A due trigger may already have been consumed; do not report it as retained.
+                // Keep the token so a later scheduler pass can retry without inventing an alarm.
+                prefs.edit().remove(SIGNATURE).remove(NEXT_AT)
+                        .putString("dhikrAlarmMode", "schedule_failed_due_alarm_rearm").apply();
             }
             Log.e("NoorDhikrAlarm", "Could not schedule inexact timed dhikr", failure);
         }
@@ -92,9 +97,11 @@ final class DhikrAlarmScheduler {
                                                long scheduledAt, long now,
                                                long correctedNextAt,
                                                boolean pendingExists) {
-        if (!legacySettingsMatch || !pendingExists || scheduledAt <= 0L
+        if (!legacySettingsMatch || !pendingExists || scheduledAt <= now
                 || scheduledAt < now - DELIVERY_GRACE) return false;
-        return scheduledAt <= now || scheduledAt == correctedNextAt;
+        // A due one-shot may already have been dispatched. Re-arm the next valid
+        // occurrence instead of promoting stale metadata and assuming delivery remains armed.
+        return scheduledAt == correctedNextAt;
     }
 
     private static String legacyScheduleSignature(android.content.SharedPreferences prefs) {
