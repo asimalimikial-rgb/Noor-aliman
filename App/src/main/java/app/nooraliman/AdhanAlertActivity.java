@@ -31,6 +31,7 @@ import java.io.InputStream;
 
 public class AdhanAlertActivity extends Activity {
     private boolean receiverRegistered;
+    private android.window.OnBackInvokedCallback backInvokedCallback;
     private TextView prayerTitleView;
     private final BroadcastReceiver playbackFinishedReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -49,6 +50,13 @@ public class AdhanAlertActivity extends Activity {
         else registerReceiver(playbackFinishedReceiver, finishedFilter);
         receiverRegistered = true;
         if (!AdhanPlaybackService.isPlaybackActive()) { finish(); return; }
+        if (Build.VERSION.SDK_INT >= 33) {
+            // Apps targeting API 36 on Android 16 no longer receive onBackPressed()
+            // for back gestures; keep "back stops the adhan" working there too.
+            backInvokedCallback = this::stopAdhanAndClose;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, backInvokedCallback);
+        }
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
@@ -198,6 +206,10 @@ public class AdhanAlertActivity extends Activity {
     @Override
     protected void onDestroy() {
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= 33 && backInvokedCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backInvokedCallback);
+            backInvokedCallback = null;
+        }
         if (receiverRegistered) {
             try { unregisterReceiver(playbackFinishedReceiver); } catch (IllegalArgumentException ignored) { }
             receiverRegistered = false;

@@ -20,6 +20,8 @@ final class DhikrAlarmScheduler {
     private static final String NEXT_AT = "dhikr_schedule_next_at";
     private static final long MINUTE = 60_000L;
     private static final long DELIVERY_GRACE = 90L * 60_000L;
+    // Bump when scheduling semantics change so upgrades replace legacy pending alarms.
+    private static final int SCHEDULE_ALGORITHM_VERSION = 2;
 
     private DhikrAlarmScheduler() {}
 
@@ -68,8 +70,9 @@ final class DhikrAlarmScheduler {
                 && scheduledAt >= now - DELIVERY_GRACE;
     }
 
-    private static String scheduleSignature(android.content.SharedPreferences prefs) {
-        return String.format(Locale.US, "%d|%s|%s|%s",
+    static String scheduleSignature(android.content.SharedPreferences prefs) {
+        return String.format(Locale.US, "v%d|%d|%s|%s|%s",
+                SCHEDULE_ALGORITHM_VERSION,
                 prefs.getInt("dhikrEvery", 15),
                 prefs.getString("dhikrFrom", "06:00"),
                 prefs.getString("dhikrTo", "22:00"),
@@ -158,7 +161,10 @@ final class DhikrAlarmScheduler {
             date.setTimeInMillis(candidate);
             int minute = date.get(Calendar.HOUR_OF_DAY) * 60 + date.get(Calendar.MINUTE);
             if (inside(minute, start, end)) return candidate;
-            if (start < end && minute < start) {
+            // Outside the window and before today's start (a daytime window
+            // before it opens, or the daytime gap of an overnight window):
+            // the window opens later today, not tomorrow.
+            if (minute < start) {
                 date.set(Calendar.HOUR_OF_DAY, start / 60);
                 date.set(Calendar.MINUTE, start % 60);
             } else {
