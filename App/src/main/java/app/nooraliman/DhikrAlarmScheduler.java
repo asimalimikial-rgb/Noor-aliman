@@ -39,9 +39,23 @@ final class DhikrAlarmScheduler {
         long now = System.currentTimeMillis();
         String signature = scheduleSignature(prefs);
         long scheduledAt = prefs.getLong(NEXT_AT, 0L);
+        String storedSignature = prefs.getString(SIGNATURE, "");
         PendingIntent existing = pendingIntent(context, PendingIntent.FLAG_NO_CREATE);
-        if (shouldKeepScheduled(signature.equals(prefs.getString(SIGNATURE, "")),
+        if (shouldKeepScheduled(signature.equals(storedSignature),
                 scheduledAt, now, existing != null)) return;
+
+        // Upgrade old schedule metadata without dropping a delivery that is already
+        // due (within the existing Doze grace) or already matches the corrected
+        // algorithm's next occurrence. A stale overnight schedule for tomorrow
+        // must still be rebuilt when tonight is the correct next occurrence.
+        boolean legacySettingsMatch = legacyScheduleSignature(prefs).equals(storedSignature);
+        long correctedNextAt = legacySettingsMatch ? nextAt(now, prefs) : 0L;
+        if (shouldMigrateLegacySchedule(legacySettingsMatch, scheduledAt, now,
+                correctedNextAt, existing != null)) {
+            prefs.edit().putString(SIGNATURE, signature).apply();
+            Log.i("NoorDhikrAlarm", "Migrated valid legacy dhikr alarm without replacing its pending delivery");
+            return;
+        }
         if (existing != null) {
             manager.cancel(existing);
             existing.cancel();
@@ -68,6 +82,23 @@ final class DhikrAlarmScheduler {
                                        long now, boolean pendingExists) {
         return sameSignature && pendingExists && scheduledAt > 0L
                 && scheduledAt >= now - DELIVERY_GRACE;
+    }
+
+    static boolean shouldMigrateLegacySchedule(boolean legacySettingsMatch,
+                                               long scheduledAt, long now,
+                                               long correctedNextAt,
+                                               boolean pendingExists) {
+        if (!legacySettingsMatch || !pendingExists || scheduledAt <= 0L
+                || scheduledAt < now - DELIVERY_GRACE) return false;
+        return scheduledAt <= now || scheduledAt == correctedNextAt;
+    }
+
+    private static String legacyScheduleSignature(android.content.SharedPreferences prefs) {
+        return String.format(Locale.US, "%d|%s|%s|%s",
+                prefs.getInt("dhikrEvery", 15),
+                prefs.getString("dhikrFrom", "06:00"),
+                prefs.getString("dhikrTo", "22:00"),
+                java.util.TimeZone.getDefault().getID());
     }
 
     static String scheduleSignature(android.content.SharedPreferences prefs) {
