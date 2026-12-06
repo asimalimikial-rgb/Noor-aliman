@@ -133,6 +133,7 @@ jobs:
           assert 'if (!preview && canUseFullScreen)' in service and 'canUseFullScreenIntent()' in service, 'full-screen launch must respect Android 14+ special-access state'
           assert 'public boolean canUseFullScreenIntent()' in main and 'Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT' in main, 'full-screen permission status and system settings entry must be exposed'
           assert 'requestFullScreenIntentAccess()' in main and 'fullScreenIntentPermission' in main, 'full-screen permission must be actionable and diagnosed'
+          enhancements = Path('App/src/main/assets/enhancements.js').read_text()
           assert 'isAdhanPlaybackActive' in enhancements, 'stop control must remain visible during temporary audio-focus recovery'
           assert 'diagFullscreenButton' in js and 'diagFullscreen' in js, 'permission center must display and open full-screen access settings'
           assert 'setShowWhenLocked(true)' in activity and 'setTurnScreenOn(true)' in activity, 'lock-screen activity must turn the display on when permitted'
