@@ -48,7 +48,7 @@ public class AdhanAudioFocusTest {
         service.onStartCommand(new Intent(AdhanPlaybackService.ACTION_PLAY)
                 .putExtra(PrayerAlarmScheduler.EXTRA_PREVIEW, true), 0, 1);
         player = ReflectionHelpers.getField(service, "player");
-        focus = ReflectionHelpers.getField(service, "activeFocusListener");
+        focus = null;
         recoveryWakeLock = ReflectionHelpers.getField(service, "audioFocusRecoveryWakeLock");
         assertNotNull(player);
         assertFalse(recoveryWakeLock.isHeld());
@@ -59,27 +59,44 @@ public class AdhanAudioFocusTest {
     }
 
     @Test public void staleLossFromReplacedAudioFocusRequestIsIgnored() {
-        AudioManager.OnAudioFocusChangeListener previous = focus;
+        shadowOf(player).invokePreparedListener();
+        AudioManager.OnAudioFocusChangeListener previous = focus =
+                ReflectionHelpers.getField(service, "activeFocusListener");
+        assertNotNull(previous);
+
         service.onStartCommand(new Intent(AdhanPlaybackService.ACTION_PLAY)
                 .putExtra(PrayerAlarmScheduler.EXTRA_PREVIEW, true), 0, 2);
-        AudioManager.OnAudioFocusChangeListener replacement =
-                ReflectionHelpers.getField(service, "activeFocusListener");
+        MediaPlayer replacementPlayer = ReflectionHelpers.getField(service, "player");
+        assertNotSame(player, replacementPlayer);
 
-        assertNotSame(previous, replacement);
         previous.onAudioFocusChange(AUDIOFOCUS_LOSS_TRANSIENT);
-
         assertFalse(recoveryWakeLock.isHeld());
         assertFalse(ReflectionHelpers.getField(service, "pausedForAudioFocus"));
+
+        shadowOf(replacementPlayer).invokePreparedListener();
+        AudioManager.OnAudioFocusChangeListener replacement =
+                ReflectionHelpers.getField(service, "activeFocusListener");
+        assertNotSame(previous, replacement);
+
+        previous.onAudioFocusChange(AUDIOFOCUS_LOSS_TRANSIENT);
         assertTrue(ReflectionHelpers.getField(service, "hasAudioFocus"));
+        assertFalse(ReflectionHelpers.getField(service, "pausedForAudioFocus"));
     }
 
-    @Test public void preparationDuringFocusLossDefersStartAndEnablesSensorOnGain() {
-        focus.onAudioFocusChange(AUDIOFOCUS_LOSS_TRANSIENT);
-        shadowOf(player).invokePreparedListener();
+    @Test public void requestsFocusAfterPreparationAndResumesAfterTransientLoss() {
+        assertNull(ReflectionHelpers.getField(service, "activeFocusListener"));
+        assertFalse(ReflectionHelpers.getField(service, "hasAudioFocus"));
 
-        assertFalse(shadowOf(service).isStoppedBySelf());
+        shadowOf(player).invokePreparedListener();
+        focus = ReflectionHelpers.getField(service, "activeFocusListener");
+
+        assertNotNull(focus);
+        assertTrue(player.isPlaying());
+        assertTrue(sensors.getListeners().contains(service));
+        assertFalse(recoveryWakeLock.isHeld());
+
+        focus.onAudioFocusChange(AUDIOFOCUS_LOSS_TRANSIENT);
         assertFalse(player.isPlaying());
-        assertFalse(sensors.getListeners().contains(service));
         assertTrue(recoveryWakeLock.isHeld());
 
         focus.onAudioFocusChange(AUDIOFOCUS_GAIN);
@@ -90,8 +107,9 @@ public class AdhanAudioFocusTest {
     }
 
     @Test public void duplicateLossDoesNotExtendDeadlineAndLateGainCannotStartReleasedPlayer() {
-        focus.onAudioFocusChange(AUDIOFOCUS_LOSS_TRANSIENT);
         shadowOf(player).invokePreparedListener();
+        focus = ReflectionHelpers.getField(service, "activeFocusListener");
+        focus.onAudioFocusChange(AUDIOFOCUS_LOSS_TRANSIENT);
         advance(20);
         focus.onAudioFocusChange(AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK);
         advance(9);
@@ -107,8 +125,9 @@ public class AdhanAudioFocusTest {
     }
 
     @Test public void gainCancelsOriginalDeadlineAndNextLossGetsItsOwnWindow() {
-        focus.onAudioFocusChange(AUDIOFOCUS_LOSS_TRANSIENT);
         shadowOf(player).invokePreparedListener();
+        focus = ReflectionHelpers.getField(service, "activeFocusListener");
+        focus.onAudioFocusChange(AUDIOFOCUS_LOSS_TRANSIENT);
         advance(20);
         focus.onAudioFocusChange(AUDIOFOCUS_GAIN);
         focus.onAudioFocusChange(AUDIOFOCUS_LOSS_TRANSIENT);
@@ -121,6 +140,8 @@ public class AdhanAudioFocusTest {
     }
 
     @Test public void destroyingServiceWhileWaitingForFocusReleasesWakeLock() {
+        shadowOf(player).invokePreparedListener();
+        focus = ReflectionHelpers.getField(service, "activeFocusListener");
         focus.onAudioFocusChange(AUDIOFOCUS_LOSS_TRANSIENT);
         assertTrue(recoveryWakeLock.isHeld());
 
