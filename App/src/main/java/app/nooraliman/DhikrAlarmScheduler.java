@@ -220,9 +220,6 @@ final class DhikrAlarmScheduler {
         boolean enabled = prefs.getBoolean("dhikrOn", false);
         if (!enabled) return;
         boolean insideWindow = inWindow(System.currentTimeMillis(), prefs);
-        if (insideWindow && !currentSettingsMatch) {
-            Log.w("NoorDhikrAlarm", "Skipping stale dhikr occurrence because its schedule settings changed");
-        }
         if (shouldPlayScheduledOccurrence(enabled, insideWindow, currentSettingsMatch)) {
             Intent service = new Intent(context, DhikrPlaybackService.class)
                     .setAction(DhikrPlaybackService.ACTION_PLAY)
