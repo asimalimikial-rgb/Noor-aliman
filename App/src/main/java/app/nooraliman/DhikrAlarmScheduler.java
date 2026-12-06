@@ -156,6 +156,14 @@ final class DhikrAlarmScheduler {
         return legacySignatureMatches && expectedAt > 0L;
     }
 
+    static boolean isCurrentDelivery(String deliveredSignature,
+                                     android.content.SharedPreferences prefs,
+                                     long deliveredAt, long expectedAt) {
+        return isScheduleCompatible(deliveredSignature, prefs)
+                && isDeliveryIdentityValid(deliveredAt, expectedAt,
+                        isLegacyScheduleCompatible(deliveredSignature, prefs));
+    }
+
     private static String legacyScheduleSignature(android.content.SharedPreferences prefs) {
         return String.format(Locale.US, "%d|%s|%s|%s",
                 prefs.getInt("dhikrEvery", 15),
@@ -203,14 +211,12 @@ final class DhikrAlarmScheduler {
     static void fire(Context context, Intent deliveredIntent) {
         android.content.SharedPreferences prefs = prefs(context);
         String deliveredSignature = prefs.getString(SIGNATURE, "");
-        boolean currentSettingsMatch = isScheduleCompatible(deliveredSignature, prefs);
-        boolean legacySignatureMatches = isLegacyScheduleCompatible(deliveredSignature, prefs);
         long deliveredAt = deliveredIntent == null ? 0L
                 : deliveredIntent.getLongExtra(EXTRA_SCHEDULED_AT, 0L);
         long expectedAt = prefs.getLong(DELIVERY_AT, prefs.getLong(NEXT_AT, 0L));
-        boolean deliveryIdentityMatches = isDeliveryIdentityValid(
-                deliveredAt, expectedAt, legacySignatureMatches);
-        if (!currentSettingsMatch || !deliveryIdentityMatches) {
+        boolean currentDelivery = isCurrentDelivery(
+                deliveredSignature, prefs, deliveredAt, expectedAt);
+        if (!currentDelivery) {
             Log.w("NoorDhikrAlarm", "Ignoring superseded dhikr delivery; keeping the current schedule intact");
             schedule(context);
             return;
@@ -220,7 +226,7 @@ final class DhikrAlarmScheduler {
         boolean enabled = prefs.getBoolean("dhikrOn", false);
         if (!enabled) return;
         boolean insideWindow = inWindow(System.currentTimeMillis(), prefs);
-        if (shouldPlayScheduledOccurrence(enabled, insideWindow, currentSettingsMatch)) {
+        if (shouldPlayScheduledOccurrence(enabled, insideWindow, currentDelivery)) {
             Intent service = new Intent(context, DhikrPlaybackService.class)
                     .setAction(DhikrPlaybackService.ACTION_PLAY)
                     .putExtra(EXTRA_TYPE, prefs.getString("dhikrType", "subhan"))
