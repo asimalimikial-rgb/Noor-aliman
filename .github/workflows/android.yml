@@ -752,3 +752,39 @@ jobs:
           fail_on_unmatched_files: true
           draft: false
           prerelease: false
+
+  publish-v1-24-2:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'Publish v1.24.2 release')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download signed v1.24.2 APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: noor-al-iman-v1.24.2-signed-apk
+          path: release-assets
+
+      - name: Publish Noor Al-Iman v1.24.2 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.24.2
+          name: Noor Al-Iman v1.24.2
+          target_commitish: ${{ github.sha }}
+          body: |
+            نور الإيمان 1.24.2 — موثوقية تشغيل الأذان والتنبيهات.
+
+            - تأجيل طلب Audio Focus إلى ما بعد تجهيز ملف الأذان، مع Listener مستقل لكل طلب وتجاهل callbacks القديمة.
+            - تحسين استعادة التشغيل بعد فقدان التركيز مؤقتاً، مع مهلة 30 ثانية وWakeLock محدود وإبقاء زر الإيقاف متاحاً.
+            - تحسين ترحيل جداول الأذكار ومنع تشغيل تنبيه قديم بعد تغيير إعدادات الفاصل.
+            - مراجعة Full-screen intent على Android 14+، وإظهار حالة الإذن وفتح إعداداته مع إشعار بديل عند رفضه.
+            - تشغيل اختبارات Debug وRelease المصغّر في CI للفروع بمفتاح مؤقت، وحصر توقيع الإنتاج في main.
+
+            اجتاز الإصدار اختبارات CI والبناء والتحقق من توقيع APK. لم يُجرَ اختبار شامل على هاتف فعلي Android 13–15؛ يظل التحقق الميداني من شاشة القفل وDoze وإدارة البطارية مطلوباً.
+          files: |
+            release-assets/Noor-Al-Iman-v1.24.2.apk
+            release-assets/Noor-Al-Iman-v1.24.2.apk.sha256
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: false
