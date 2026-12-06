@@ -384,14 +384,9 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
     }
 
     private void playAdhan(String sound, String prayerKey) {
+        // Prepare the recording before taking focus so a missing/corrupt asset or
+        // preparation timeout cannot cause another app to lose audio permanently.
         releasePlayer();
-        if (!requestAudioFocus()) {
-            String detail = "Audio focus was not granted";
-            recordPlaybackState("audio-focus-denied", detail);
-            notifyPlaybackFailure("audio-focus-denied", "تعذّر الحصول على أولوية الصوت لتشغيل الأذان.");
-            stopSelf();
-            return;
-        }
         try {
             AssetFileDescriptor audio = openAdhanAsset(sound, prayerKey);
             activeAudioDescriptor = audio;
@@ -411,12 +406,11 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
                 preparationStartedAt = 0L;
                 closeAudioDescriptor();
                 playerPrepared = true;
-                if (pausedForAudioFocus) return;
-                if (!hasAudioFocus) {
-                    recordPlaybackState("audio-focus-lost-before-prepare",
-                            "Audio focus was lost before MediaPlayer preparation completed");
-                    notifyPlaybackFailure("audio-focus-lost-before-prepare",
-                            "فُقدت أولوية الصوت قبل اكتمال تجهيز الأذان.");
+                if (!requestAudioFocus()) {
+                    String detail = "Audio focus was not granted after MediaPlayer preparation";
+                    recordPlaybackState("audio-focus-denied", detail);
+                    notifyPlaybackFailure("audio-focus-denied",
+                            "تعذّر الحصول على أولوية الصوت لتشغيل الأذان.");
                     stopSelf();
                     return;
                 }
