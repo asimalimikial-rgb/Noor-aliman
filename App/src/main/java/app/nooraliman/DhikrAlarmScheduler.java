@@ -56,14 +56,13 @@ final class DhikrAlarmScheduler {
             Log.i("NoorDhikrAlarm", "Migrated valid legacy dhikr alarm without replacing its pending delivery");
             return;
         }
-        if (existing != null) {
-            manager.cancel(existing);
-            existing.cancel();
-        }
         Intent intent = new Intent(context, PrayerAlarmReceiver.class)
                 .setAction(ACTION_FIRE).setData(Uri.parse(DATA));
-        PendingIntent pending = PendingIntent.getBroadcast(context, 0, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        // Reuse the existing token so AlarmManager replaces its trigger atomically.
+        // Do not cancel the old alarm first: if registration fails, it remains armed.
+        PendingIntent pending = existing != null ? existing
+                : PendingIntent.getBroadcast(context, 0, intent,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         long at = nextAt(now, prefs);
         try {
             manager.set(AlarmManager.RTC_WAKEUP, at, pending);
@@ -71,9 +70,14 @@ final class DhikrAlarmScheduler {
                     .putString("dhikrAlarmMode", "inexact_non_allow_while_idle").apply();
             Log.i("NoorDhikrAlarm", "Scheduled inexact timed dhikr at " + at);
         } catch (RuntimeException failure) {
-            pending.cancel();
-            prefs.edit().remove(SIGNATURE).remove(NEXT_AT)
-                    .putString("dhikrAlarmMode", "schedule_failed").apply();
+            if (existing == null) {
+                pending.cancel();
+                prefs.edit().remove(SIGNATURE).remove(NEXT_AT)
+                        .putString("dhikrAlarmMode", "schedule_failed").apply();
+            } else {
+                // Keep the old pending token and its metadata so a later trigger can retry.
+                prefs.edit().putString("dhikrAlarmMode", "replacement_failed_old_alarm_retained").apply();
+            }
             Log.e("NoorDhikrAlarm", "Could not schedule inexact timed dhikr", failure);
         }
     }
