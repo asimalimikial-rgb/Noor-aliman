@@ -74,12 +74,14 @@ final class DhikrAlarmScheduler {
                 pending.cancel();
                 prefs.edit().remove(SIGNATURE).remove(NEXT_AT)
                         .putString("dhikrAlarmMode", "schedule_failed").apply();
-            } else if (scheduledAt > now) {
-                // The stored trigger is still in the future, so preserve its metadata and token.
-                prefs.edit().putString("dhikrAlarmMode", "replacement_failed_old_alarm_retained").apply();
+            } else if (shouldRetainPendingOccurrence(true, scheduledAt, now, storedSignature)) {
+                // Keep the signature as delivery evidence for an inexact alarm that may
+                // still arrive late in Doze. Clear NEXT_AT so the next scheduler pass retries.
+                String state = scheduledAt > now
+                        ? "replacement_failed_old_alarm_retained"
+                        : "replacement_failed_due_alarm_retained";
+                prefs.edit().remove(NEXT_AT).putString("dhikrAlarmMode", state).apply();
             } else {
-                // A due trigger may already have been consumed; do not report it as retained.
-                // Keep the token so a later scheduler pass can retry without inventing an alarm.
                 prefs.edit().remove(SIGNATURE).remove(NEXT_AT)
                         .putString("dhikrAlarmMode", "schedule_failed_due_alarm_rearm").apply();
             }
@@ -91,6 +93,12 @@ final class DhikrAlarmScheduler {
                                        long now, boolean pendingExists) {
         return sameSignature && pendingExists && scheduledAt > 0L
                 && scheduledAt >= now - DELIVERY_GRACE;
+    }
+
+    static boolean shouldRetainPendingOccurrence(boolean pendingExists, long scheduledAt,
+                                                 long now, String storedSignature) {
+        return pendingExists && storedSignature != null && !storedSignature.isEmpty()
+                && (scheduledAt == 0L || scheduledAt >= now - DELIVERY_GRACE);
     }
 
     static boolean shouldMigrateLegacySchedule(boolean legacySettingsMatch,
