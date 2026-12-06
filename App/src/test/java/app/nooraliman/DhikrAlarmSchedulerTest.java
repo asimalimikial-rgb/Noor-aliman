@@ -90,6 +90,18 @@ public class DhikrAlarmSchedulerTest {
         }
     }
 
+    @Test public void dispatchedAlarmMustMatchTheCurrentDeliveryIdentity() {
+        assertTrue(DhikrAlarmScheduler.isDeliveryIdentityValid(950_000L, 950_000L, false));
+        assertFalse(DhikrAlarmScheduler.isDeliveryIdentityValid(950_000L, 1_100_000L, false));
+        assertFalse(DhikrAlarmScheduler.isDeliveryIdentityValid(0L, 950_000L, false));
+    }
+
+    @Test public void legacyBroadcastWithoutExtrasRequiresMatchingLegacySignature() {
+        assertTrue(DhikrAlarmScheduler.isDeliveryIdentityValid(0L, 950_000L, true));
+        assertFalse(DhikrAlarmScheduler.isDeliveryIdentityValid(0L, 0L, true));
+        assertFalse(DhikrAlarmScheduler.isDeliveryIdentityValid(0L, 950_000L, false));
+    }
+
     @Test public void missingDeliveredSignatureIsNotCompatible() {
         Context context = RuntimeEnvironment.getApplication();
         SharedPreferences prefs = context.getSharedPreferences(
@@ -127,22 +139,23 @@ public class DhikrAlarmSchedulerTest {
 
     @Test public void retainsDueAlarmSignatureWhenReplacementFailsWithinDozeGrace() {
         assertTrue(DhikrAlarmScheduler.shouldRetainPendingOccurrence(
-                true, 950_000L, 1_000_000L, "v2|15|06:00|22:00|UTC"));
+                true, 950_000L, 950_000L, 1_000_000L, "v2|15|06:00|22:00|UTC"));
     }
 
     @Test public void retainsDeliveryEvidenceAfterTimestampWasClearedForRetry() {
         assertTrue(DhikrAlarmScheduler.shouldRetainPendingOccurrence(
-                true, 0L, 1_000_000L, "15|06:00|22:00|UTC"));
+                true, 0L, 950_000L, 1_000_000L, "15|06:00|22:00|UTC"));
     }
 
     @Test public void doesNotRetainMissingOrExpiredPendingOccurrenceEvidence() {
         long now = 10_000_000L;
         assertFalse(DhikrAlarmScheduler.shouldRetainPendingOccurrence(
-                false, now, now, "v2|15|06:00|22:00|UTC"));
+                false, now, now, now, "v2|15|06:00|22:00|UTC"));
         assertFalse(DhikrAlarmScheduler.shouldRetainPendingOccurrence(
-                true, now - 90 * 60_000L - 1L, now, "v2|15|06:00|22:00|UTC"));
+                true, now - 90 * 60_000L - 1L, now - 90 * 60_000L - 1L,
+                now, "v2|15|06:00|22:00|UTC"));
         assertFalse(DhikrAlarmScheduler.shouldRetainPendingOccurrence(
-                true, now, now, ""));
+                true, now, now, now, ""));
     }
 
     @Test public void keepsInexactDhikrAlarmWithinExtendedDozeDeliveryWindow() {
