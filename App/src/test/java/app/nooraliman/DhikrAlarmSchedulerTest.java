@@ -27,22 +27,33 @@ public class DhikrAlarmSchedulerTest {
                 false, 1_100_000L, 1_000_000L, true));
     }
 
-    @Test public void rebuildsLegacyPendingAlarmAfterSchedulingAlgorithmUpgrade() {
-        TimeZone previous = TimeZone.getDefault();
-        try {
-            TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
-            SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences(
-                    "dhikr_legacy_signature_test", Context.MODE_PRIVATE);
-            prefs.edit().clear().putInt("dhikrEvery", 15)
-                    .putString("dhikrFrom", "06:00").putString("dhikrTo", "22:00").commit();
-            String currentSignature = DhikrAlarmScheduler.scheduleSignature(prefs);
-            assertEquals("v2|15|06:00|22:00|UTC", currentSignature);
-            assertFalse(DhikrAlarmScheduler.shouldKeepScheduled(
-                    currentSignature.equals("15|06:00|22:00|UTC"),
-                    1_100_000L, 1_000_000L, true));
-        } finally {
-            TimeZone.setDefault(previous);
-        }
+    @Test public void migratesRecentlyDueLegacyAlarmWithoutReplacingDelivery() {
+        long now = 10_000_000L;
+        assertTrue(DhikrAlarmScheduler.shouldMigrateLegacySchedule(
+                true, now - 5 * 60_000L, now, now + 15 * 60_000L, true));
+    }
+
+    @Test public void migratesLegacyAlarmWhenItMatchesCorrectedNextOccurrence() {
+        long now = 10_000_000L;
+        long next = now + 15 * 60_000L;
+        assertTrue(DhikrAlarmScheduler.shouldMigrateLegacySchedule(
+                true, next, now, next, true));
+    }
+
+    @Test public void rebuildsLegacyOvernightAlarmThatSkipsTonight() {
+        long now = 10_000_000L;
+        long tonight = now + 10 * 60 * 60_000L;
+        long tomorrow = tonight + 24 * 60 * 60_000L;
+        assertFalse(DhikrAlarmScheduler.shouldMigrateLegacySchedule(
+                true, tomorrow, now, tonight, true));
+    }
+
+    @Test public void doesNotMigrateLegacyAlarmWhenSettingsChangedOrPendingIntentMissing() {
+        long now = 10_000_000L;
+        assertFalse(DhikrAlarmScheduler.shouldMigrateLegacySchedule(
+                false, now + 15 * 60_000L, now, now + 15 * 60_000L, true));
+        assertFalse(DhikrAlarmScheduler.shouldMigrateLegacySchedule(
+                true, now + 15 * 60_000L, now, now + 15 * 60_000L, false));
     }
 
     @Test public void rebuildsWhenPendingIntentIsMissing() {
