@@ -40,6 +40,16 @@ public class DhikrAlarmSchedulerTest {
                 true, next, now, next, true));
     }
 
+    @Test public void obsoleteCadenceAlarmCannotPlayAfterSettingsChange() {
+        assertFalse(DhikrAlarmScheduler.shouldPlayScheduledOccurrence(true, true, false));
+    }
+
+    @Test public void currentOrMatchingLegacyAlarmCanPlayInsideTheCurrentWindow() {
+        assertTrue(DhikrAlarmScheduler.shouldPlayScheduledOccurrence(true, true, true));
+        assertFalse(DhikrAlarmScheduler.shouldPlayScheduledOccurrence(false, true, true));
+        assertFalse(DhikrAlarmScheduler.shouldPlayScheduledOccurrence(true, false, true));
+    }
+
     @Test public void rebuildsLegacyOvernightAlarmThatSkipsTonight() {
         long now = 10_000_000L;
         long tonight = now + 10 * 60 * 60_000L;
