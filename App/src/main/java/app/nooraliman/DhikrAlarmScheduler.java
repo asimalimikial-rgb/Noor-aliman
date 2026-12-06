@@ -15,9 +15,11 @@ final class DhikrAlarmScheduler {
     static final String ACTION_FIRE = "app.nooraliman.action.DHIKR";
     static final String EXTRA_TYPE = "dhikr_type";
     static final String EXTRA_VOLUME = "dhikr_volume";
+    static final String EXTRA_SCHEDULED_AT = "dhikr_scheduled_at";
     private static final String DATA = "noor://dhikr/next";
     private static final String SIGNATURE = "dhikr_schedule_signature";
     private static final String NEXT_AT = "dhikr_schedule_next_at";
+    private static final String DELIVERY_AT = "dhikr_delivery_expected_at";
     private static final long MINUTE = 60_000L;
     private static final long DELIVERY_GRACE = 90L * 60_000L;
     // Bump when scheduling semantics change so upgrades replace legacy pending alarms.
@@ -39,10 +41,17 @@ final class DhikrAlarmScheduler {
         long now = System.currentTimeMillis();
         String signature = scheduleSignature(prefs);
         long scheduledAt = prefs.getLong(NEXT_AT, 0L);
+        long deliveryAt = prefs.getLong(DELIVERY_AT, scheduledAt);
         String storedSignature = prefs.getString(SIGNATURE, "");
         PendingIntent existing = pendingIntent(context, PendingIntent.FLAG_NO_CREATE);
         if (shouldKeepScheduled(signature.equals(storedSignature),
-                scheduledAt, now, existing != null)) return;
+                scheduledAt, now, existing != null)) {
+            // Upgrade the extras on a still-pending legacy token. If its broadcast
+            // was already dispatched, that in-flight copy retains the old extras.
+            pendingIntent(context, PendingIntent.FLAG_UPDATE_CURRENT, scheduledAt);
+            prefs.edit().putLong(DELIVERY_AT, scheduledAt).apply();
+            return;
+        }
 
         // Upgrade old schedule metadata without dropping a delivery that is already
         // due (within the existing Doze grace) or already matches the corrected
@@ -52,21 +61,26 @@ final class DhikrAlarmScheduler {
         long correctedNextAt = legacySettingsMatch ? nextAt(now, prefs) : 0L;
         if (shouldMigrateLegacySchedule(legacySettingsMatch, scheduledAt, now,
                 correctedNextAt, existing != null)) {
-            prefs.edit().putString(SIGNATURE, signature).apply();
-            Log.i("NoorDhikrAlarm", "Migrated valid legacy dhikr alarm without replacing its pending delivery");
+            // Keep the legacy signature until this occurrence is delivered. It is
+            // the compatibility evidence for a broadcast already queued without extras.
+            pendingIntent(context, PendingIntent.FLAG_UPDATE_CURRENT, scheduledAt);
+            prefs.edit().putLong(DELIVERY_AT, scheduledAt).apply();
+            Log.i("NoorDhikrAlarm", "Prepared legacy dhikr alarm identity without replacing its pending delivery");
             return;
         }
-        Intent intent = new Intent(context, PrayerAlarmReceiver.class)
-                .setAction(ACTION_FIRE).setData(Uri.parse(DATA));
         // Reuse the existing token so AlarmManager replaces its trigger atomically.
-        // Do not cancel the old alarm first: if registration fails, it remains armed.
-        PendingIntent pending = existing != null ? existing
-                : PendingIntent.getBroadcast(context, 0, intent,
-                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        // Its extras are updated only after set() succeeds, preserving the old
+        // delivery identity if AlarmManager rejects the replacement.
         long at = nextAt(now, prefs);
+        PendingIntent pending = existing != null ? existing
+                : pendingIntent(context, PendingIntent.FLAG_UPDATE_CURRENT, at);
         try {
             manager.set(AlarmManager.RTC_WAKEUP, at, pending);
+            if (existing != null) {
+                pendingIntent(context, PendingIntent.FLAG_UPDATE_CURRENT, at);
+            }
             prefs.edit().putString(SIGNATURE, signature).putLong(NEXT_AT, at)
+                    .putLong(DELIVERY_AT, at)
                     .putString("dhikrAlarmMode", "inexact_non_allow_while_idle").apply();
             Log.i("NoorDhikrAlarm", "Scheduled inexact timed dhikr at " + at);
         } catch (RuntimeException failure) {
@@ -74,15 +88,18 @@ final class DhikrAlarmScheduler {
                 pending.cancel();
                 prefs.edit().remove(SIGNATURE).remove(NEXT_AT)
                         .putString("dhikrAlarmMode", "schedule_failed").apply();
-            } else if (shouldRetainPendingOccurrence(true, scheduledAt, now, storedSignature)) {
-                // Keep the signature as delivery evidence for an inexact alarm that may
-                // still arrive late in Doze. Clear NEXT_AT so the next scheduler pass retries.
+            } else if (shouldRetainPendingOccurrence(true, scheduledAt, deliveryAt,
+                    now, storedSignature)) {
+                // Keep the old signature and delivery identity for an in-flight or
+                // Doze-delayed broadcast. Clear NEXT_AT so a later scheduler pass retries.
                 String state = scheduledAt > now
                         ? "replacement_failed_old_alarm_retained"
                         : "replacement_failed_due_alarm_retained";
-                prefs.edit().remove(NEXT_AT).putString("dhikrAlarmMode", state).apply();
+                prefs.edit().remove(NEXT_AT)
+                        .putLong(DELIVERY_AT, deliveryAt > 0L ? deliveryAt : scheduledAt)
+                        .putString("dhikrAlarmMode", state).apply();
             } else {
-                prefs.edit().remove(SIGNATURE).remove(NEXT_AT)
+                prefs.edit().remove(SIGNATURE).remove(NEXT_AT).remove(DELIVERY_AT)
                         .putString("dhikrAlarmMode", "schedule_failed_due_alarm_rearm").apply();
             }
             Log.e("NoorDhikrAlarm", "Could not schedule inexact timed dhikr", failure);
@@ -96,9 +113,11 @@ final class DhikrAlarmScheduler {
     }
 
     static boolean shouldRetainPendingOccurrence(boolean pendingExists, long scheduledAt,
-                                                 long now, String storedSignature) {
+                                                 long deliveryAt, long now,
+                                                 String storedSignature) {
+        long evidenceAt = deliveryAt > 0L ? deliveryAt : scheduledAt;
         return pendingExists && storedSignature != null && !storedSignature.isEmpty()
-                && (scheduledAt == 0L || scheduledAt >= now - DELIVERY_GRACE);
+                && evidenceAt > 0L && evidenceAt >= now - DELIVERY_GRACE;
     }
 
     static boolean shouldMigrateLegacySchedule(boolean legacySettingsMatch,
@@ -125,6 +144,18 @@ final class DhikrAlarmScheduler {
                 || legacyScheduleSignature(prefs).equals(deliveredSignature);
     }
 
+    static boolean isLegacyScheduleCompatible(String deliveredSignature,
+                                              android.content.SharedPreferences prefs) {
+        return deliveredSignature != null && !deliveredSignature.isEmpty()
+                && legacyScheduleSignature(prefs).equals(deliveredSignature);
+    }
+
+    static boolean isDeliveryIdentityValid(long deliveredAt, long expectedAt,
+                                            boolean legacySignatureMatches) {
+        if (deliveredAt > 0L) return expectedAt > 0L && deliveredAt == expectedAt;
+        return legacySignatureMatches && expectedAt > 0L;
+    }
+
     private static String legacyScheduleSignature(android.content.SharedPreferences prefs) {
         return String.format(Locale.US, "%d|%s|%s|%s",
                 prefs.getInt("dhikrEvery", 15),
@@ -149,22 +180,43 @@ final class DhikrAlarmScheduler {
             if (manager != null) manager.cancel(pending);
             pending.cancel();
         }
-        prefs(context).edit().remove(SIGNATURE).remove(NEXT_AT).remove("dhikrAlarmMode").apply();
+        prefs(context).edit().remove(SIGNATURE).remove(NEXT_AT).remove(DELIVERY_AT)
+                .remove("dhikrAlarmMode").apply();
     }
 
     private static PendingIntent pendingIntent(Context context, int mode) {
+        return pendingIntent(context, mode, 0L);
+    }
+
+    private static PendingIntent pendingIntent(Context context, int mode, long scheduledAt) {
         Intent intent = new Intent(context, PrayerAlarmReceiver.class)
                 .setAction(ACTION_FIRE).setData(Uri.parse(DATA));
+        if (scheduledAt > 0L) intent.putExtra(EXTRA_SCHEDULED_AT, scheduledAt);
         return PendingIntent.getBroadcast(context, 0, intent,
                 mode | PendingIntent.FLAG_IMMUTABLE);
     }
 
     static void fire(Context context) {
+        fire(context, null);
+    }
+
+    static void fire(Context context, Intent deliveredIntent) {
         android.content.SharedPreferences prefs = prefs(context);
         String deliveredSignature = prefs.getString(SIGNATURE, "");
         boolean currentSettingsMatch = isScheduleCompatible(deliveredSignature, prefs);
-        // The alarm has been consumed. Clear its identity before scheduling the next interval.
-        prefs.edit().remove(SIGNATURE).remove(NEXT_AT).apply();
+        boolean legacySignatureMatches = isLegacyScheduleCompatible(deliveredSignature, prefs);
+        long deliveredAt = deliveredIntent == null ? 0L
+                : deliveredIntent.getLongExtra(EXTRA_SCHEDULED_AT, 0L);
+        long expectedAt = prefs.getLong(DELIVERY_AT, prefs.getLong(NEXT_AT, 0L));
+        boolean deliveryIdentityMatches = isDeliveryIdentityValid(
+                deliveredAt, expectedAt, legacySignatureMatches);
+        if (!currentSettingsMatch || !deliveryIdentityMatches) {
+            Log.w("NoorDhikrAlarm", "Ignoring superseded dhikr delivery; keeping the current schedule intact");
+            schedule(context);
+            return;
+        }
+        // This exact occurrence was consumed. Clear only its identity before scheduling the next interval.
+        prefs.edit().remove(SIGNATURE).remove(NEXT_AT).remove(DELIVERY_AT).apply();
         boolean enabled = prefs.getBoolean("dhikrOn", false);
         if (!enabled) return;
         boolean insideWindow = inWindow(System.currentTimeMillis(), prefs);
