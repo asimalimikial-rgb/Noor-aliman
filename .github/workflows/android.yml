@@ -107,12 +107,16 @@ jobs:
           manifest = Path('App/src/main/AndroidManifest.xml').read_text()
           alarm_prefs = Path('App/src/main/java/app/nooraliman/AlarmPrefs.java').read_text()
           dhikr = Path('App/src/main/java/app/nooraliman/DhikrAlarmScheduler.java').read_text()
+          dhikr_tests = Path('App/src/test/java/app/nooraliman/DhikrAlarmSchedulerTest.java').read_text()
           device_receiver = Path('App/src/main/java/app/nooraliman/DeviceEventReceiver.java').read_text()
           assert 'LOCKED_BOOT_COMPLETED' in device_receiver, 'locked-boot rescheduling must be implemented'
           assert 'Intent.ACTION_LOCKED_BOOT_COMPLETED' not in device_receiver, 'API 23 boot receiver must not resolve the API 24 constant'
           assert 'android.intent.action.LOCKED_BOOT_COMPLETED' in manifest, 'locked-boot broadcast must be registered'
           assert manifest.count('android:directBootAware="true"') >= 5, 'alarm dispatch and playback components must be Direct Boot aware'
           assert 'createDeviceProtectedStorageContext' in alarm_prefs and 'isUserUnlocked()' in alarm_prefs, 'alarm preferences must migrate safely after unlock'
+          assert 'EXTRA_SCHEDULED_AT' in dhikr and 'DELIVERY_AT' in dhikr and 'isCurrentDelivery' in dhikr, 'dhikr deliveries must be bound to their scheduled occurrence'
+          assert 'DhikrAlarmScheduler.fire(context, intent)' in receiver, 'receiver must pass the delivered alarm identity to the dhikr scheduler'
+          assert 'queuedOldDeliveryCannotConsumeReplacementScheduleMetadata' in dhikr_tests and 'legacyBroadcastWithoutExtrasRequiresMatchingLegacySignature' in dhikr_tests, 'queued and legacy delivery identity regressions must be tested'
           assert 'if (start == end) return true;' in dhikr, 'equal dhikr window boundaries must mean all-day'
           assert '((now - anchorMs) / intervalMs) + 1L' in dhikr, 'dhikr intervals must remain anchored to the configured start time'
           assert 'AlarmPrefs.get(context)' in Path('App/src/main/java/app/nooraliman/PrayerAlarmScheduler.java').read_text(), 'prayer scheduler must use Direct Boot preferences'

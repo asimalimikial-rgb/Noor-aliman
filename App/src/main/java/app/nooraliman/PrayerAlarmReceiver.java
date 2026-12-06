@@ -32,7 +32,7 @@ public class PrayerAlarmReceiver extends BroadcastReceiver {
             return;
         }
         if (DhikrAlarmScheduler.ACTION_FIRE.equals(intent.getAction())) {
-            DhikrAlarmScheduler.fire(context);
+            DhikrAlarmScheduler.fire(context, intent);
             return;
         }
         if (!PrayerAlarmScheduler.ACTION_FIRE.equals(intent.getAction())) return;

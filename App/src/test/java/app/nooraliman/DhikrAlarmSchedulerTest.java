@@ -27,22 +27,120 @@ public class DhikrAlarmSchedulerTest {
                 false, 1_100_000L, 1_000_000L, true));
     }
 
-    @Test public void rebuildsLegacyPendingAlarmAfterSchedulingAlgorithmUpgrade() {
+    @Test public void keepsDueLegacyDeliveryEvidenceWithinDozeGrace() {
+        long now = 10_000_000L;
+        assertTrue(DhikrAlarmScheduler.shouldMigrateLegacySchedule(
+                true, now - 5 * 60_000L, now, now + 15 * 60_000L, true));
+        assertFalse(DhikrAlarmScheduler.shouldMigrateLegacySchedule(
+                true, now - 91 * 60_000L, now, now + 15 * 60_000L, true));
+    }
+
+    @Test public void migratesLegacyAlarmWhenItMatchesCorrectedNextOccurrence() {
+        long now = 10_000_000L;
+        long next = now + 15 * 60_000L;
+        assertTrue(DhikrAlarmScheduler.shouldMigrateLegacySchedule(
+                true, next, now, next, true));
+    }
+
+    @Test public void obsoleteCadenceAlarmCannotPlayAfterSettingsChange() {
+        assertFalse(DhikrAlarmScheduler.shouldPlayScheduledOccurrence(true, true, false));
+    }
+
+    @Test public void currentOrMatchingLegacyAlarmCanPlayInsideTheCurrentWindow() {
+        assertTrue(DhikrAlarmScheduler.shouldPlayScheduledOccurrence(true, true, true));
+        assertFalse(DhikrAlarmScheduler.shouldPlayScheduledOccurrence(false, true, true));
+        assertFalse(DhikrAlarmScheduler.shouldPlayScheduledOccurrence(true, false, true));
+    }
+
+    @Test public void deliveredCurrentSignatureMatchesCurrentSettings() {
+        Context context = RuntimeEnvironment.getApplication();
+        SharedPreferences prefs = context.getSharedPreferences(
+                "dhikr_current_signature_test", Context.MODE_PRIVATE);
+        prefs.edit().clear().putInt("dhikrEvery", 15)
+                .putString("dhikrFrom", "06:00").putString("dhikrTo", "22:00").commit();
+        assertTrue(DhikrAlarmScheduler.isScheduleCompatible(
+                DhikrAlarmScheduler.scheduleSignature(prefs), prefs));
+    }
+
+    @Test public void deliveredSignatureIsRejectedAfterCadenceChanges() {
+        Context context = RuntimeEnvironment.getApplication();
+        SharedPreferences prefs = context.getSharedPreferences(
+                "dhikr_changed_signature_test", Context.MODE_PRIVATE);
+        prefs.edit().clear().putInt("dhikrEvery", 15)
+                .putString("dhikrFrom", "06:00").putString("dhikrTo", "22:00").commit();
+        String delivered = DhikrAlarmScheduler.scheduleSignature(prefs);
+        prefs.edit().putInt("dhikrEvery", 30).commit();
+        assertFalse(DhikrAlarmScheduler.isScheduleCompatible(delivered, prefs));
+    }
+
+    @Test public void matchingLegacySignatureRemainsCompatibleUntilSettingsChange() {
         TimeZone previous = TimeZone.getDefault();
         try {
             TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
-            SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences(
+            Context context = RuntimeEnvironment.getApplication();
+            SharedPreferences prefs = context.getSharedPreferences(
                     "dhikr_legacy_signature_test", Context.MODE_PRIVATE);
             prefs.edit().clear().putInt("dhikrEvery", 15)
                     .putString("dhikrFrom", "06:00").putString("dhikrTo", "22:00").commit();
-            String currentSignature = DhikrAlarmScheduler.scheduleSignature(prefs);
-            assertEquals("v2|15|06:00|22:00|UTC", currentSignature);
-            assertFalse(DhikrAlarmScheduler.shouldKeepScheduled(
-                    currentSignature.equals("15|06:00|22:00|UTC"),
-                    1_100_000L, 1_000_000L, true));
+            assertTrue(DhikrAlarmScheduler.isScheduleCompatible(
+                    "15|06:00|22:00|UTC", prefs));
+            prefs.edit().putString("dhikrTo", "21:00").commit();
+            assertFalse(DhikrAlarmScheduler.isScheduleCompatible(
+                    "15|06:00|22:00|UTC", prefs));
         } finally {
             TimeZone.setDefault(previous);
         }
+    }
+
+    @Test public void dispatchedAlarmMustMatchTheCurrentDeliveryIdentity() {
+        assertTrue(DhikrAlarmScheduler.isDeliveryIdentityValid(950_000L, 950_000L, false));
+        assertFalse(DhikrAlarmScheduler.isDeliveryIdentityValid(950_000L, 1_100_000L, false));
+        assertFalse(DhikrAlarmScheduler.isDeliveryIdentityValid(0L, 950_000L, false));
+    }
+
+    @Test public void queuedOldDeliveryCannotConsumeReplacementScheduleMetadata() {
+        Context context = RuntimeEnvironment.getApplication();
+        SharedPreferences prefs = context.getSharedPreferences(
+                "dhikr_queued_delivery_identity_test", Context.MODE_PRIVATE);
+        prefs.edit().clear().putInt("dhikrEvery", 30)
+                .putString("dhikrFrom", "06:00").putString("dhikrTo", "22:00").commit();
+        String currentSignature = DhikrAlarmScheduler.scheduleSignature(prefs);
+
+        assertFalse(DhikrAlarmScheduler.isCurrentDelivery(
+                currentSignature, prefs, 950_000L, 1_100_000L));
+        assertTrue(DhikrAlarmScheduler.isCurrentDelivery(
+                currentSignature, prefs, 1_100_000L, 1_100_000L));
+    }
+
+    @Test public void legacyBroadcastWithoutExtrasRequiresMatchingLegacySignature() {
+        assertTrue(DhikrAlarmScheduler.isDeliveryIdentityValid(0L, 950_000L, true));
+        assertFalse(DhikrAlarmScheduler.isDeliveryIdentityValid(0L, 0L, true));
+        assertFalse(DhikrAlarmScheduler.isDeliveryIdentityValid(0L, 950_000L, false));
+    }
+
+    @Test public void missingDeliveredSignatureIsNotCompatible() {
+        Context context = RuntimeEnvironment.getApplication();
+        SharedPreferences prefs = context.getSharedPreferences(
+                "dhikr_missing_signature_test", Context.MODE_PRIVATE);
+        prefs.edit().clear().commit();
+        assertFalse(DhikrAlarmScheduler.isScheduleCompatible("", prefs));
+        assertFalse(DhikrAlarmScheduler.isScheduleCompatible(null, prefs));
+    }
+
+    @Test public void rebuildsLegacyOvernightAlarmThatSkipsTonight() {
+        long now = 10_000_000L;
+        long tonight = now + 10 * 60 * 60_000L;
+        long tomorrow = tonight + 24 * 60 * 60_000L;
+        assertFalse(DhikrAlarmScheduler.shouldMigrateLegacySchedule(
+                true, tomorrow, now, tonight, true));
+    }
+
+    @Test public void doesNotMigrateLegacyAlarmWhenSettingsChangedOrPendingIntentMissing() {
+        long now = 10_000_000L;
+        assertFalse(DhikrAlarmScheduler.shouldMigrateLegacySchedule(
+                false, now + 15 * 60_000L, now, now + 15 * 60_000L, true));
+        assertFalse(DhikrAlarmScheduler.shouldMigrateLegacySchedule(
+                true, now + 15 * 60_000L, now, now + 15 * 60_000L, false));
     }
 
     @Test public void rebuildsWhenPendingIntentIsMissing() {
@@ -53,6 +151,27 @@ public class DhikrAlarmSchedulerTest {
     @Test public void keepsRecentlyDueAlarmToAvoidCancellingAtDeliveryBoundary() {
         assertTrue(DhikrAlarmScheduler.shouldKeepScheduled(
                 true, 950_000L, 1_000_000L, true));
+    }
+
+    @Test public void retainsDueAlarmSignatureWhenReplacementFailsWithinDozeGrace() {
+        assertTrue(DhikrAlarmScheduler.shouldRetainPendingOccurrence(
+                true, 950_000L, 950_000L, 1_000_000L, "v2|15|06:00|22:00|UTC"));
+    }
+
+    @Test public void retainsDeliveryEvidenceAfterTimestampWasClearedForRetry() {
+        assertTrue(DhikrAlarmScheduler.shouldRetainPendingOccurrence(
+                true, 0L, 950_000L, 1_000_000L, "15|06:00|22:00|UTC"));
+    }
+
+    @Test public void doesNotRetainMissingOrExpiredPendingOccurrenceEvidence() {
+        long now = 10_000_000L;
+        assertFalse(DhikrAlarmScheduler.shouldRetainPendingOccurrence(
+                false, now, now, now, "v2|15|06:00|22:00|UTC"));
+        assertFalse(DhikrAlarmScheduler.shouldRetainPendingOccurrence(
+                true, now - 90 * 60_000L - 1L, now - 90 * 60_000L - 1L,
+                now, "v2|15|06:00|22:00|UTC"));
+        assertFalse(DhikrAlarmScheduler.shouldRetainPendingOccurrence(
+                true, now, now, now, ""));
     }
 
     @Test public void keepsInexactDhikrAlarmWithinExtendedDozeDeliveryWindow() {
