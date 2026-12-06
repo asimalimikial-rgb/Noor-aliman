@@ -151,9 +151,13 @@ final class DhikrAlarmScheduler {
                 || legacyScheduleSignature(prefs).equals(deliveredSignature);
         // The alarm has been consumed. Clear its identity before scheduling the next interval.
         prefs.edit().remove(SIGNATURE).remove(NEXT_AT).apply();
-        if (!prefs.getBoolean("dhikrOn", false)) return;
-        if (shouldPlayScheduledOccurrence(true,
-                inWindow(System.currentTimeMillis(), prefs), currentSettingsMatch)) {
+        boolean enabled = prefs.getBoolean("dhikrOn", false);
+        if (!enabled) return;
+        boolean insideWindow = inWindow(System.currentTimeMillis(), prefs);
+        if (insideWindow && !currentSettingsMatch) {
+            Log.w("NoorDhikrAlarm", "Skipping stale dhikr occurrence because its schedule settings changed");
+        }
+        if (shouldPlayScheduledOccurrence(enabled, insideWindow, currentSettingsMatch)) {
             Intent service = new Intent(context, DhikrPlaybackService.class)
                     .setAction(DhikrPlaybackService.ACTION_PLAY)
                     .putExtra(EXTRA_TYPE, prefs.getString("dhikrType", "subhan"))
