@@ -70,7 +70,7 @@ jobs:
           assert 'compassCalibrate' in ui and 'حرّك الهاتف' in Path('App/src/main/assets/scripts/compass.js').read_text()
           assert 'sFajrAdhanSound' in ui and 'adhanVolume' in ui
           assert 'S.adhanFajrSound,S.adhanVolume' in js
-          assert "versionCode 31" in gradle and "versionName '1.24.1'" in gradle
+          assert "versionCode 32" in gradle and "versionName '1.24.2'" in gradle
           assert Path('App/src/main/assets/adhan-quseir.mp3').is_file()
           assert 'adhan-quseir.mp3' in js
           PY
@@ -259,7 +259,7 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
-          RELEASE_APK="App/build/outputs/apk/release/Noor-Al-Iman-v1.24.1.apk"
+          RELEASE_APK="App/build/outputs/apk/release/Noor-Al-Iman-v1.24.2.apk"
           cp "$APK" "$RELEASE_APK"
           sha256sum "$RELEASE_APK" > "$RELEASE_APK.sha256"
 
@@ -267,10 +267,10 @@ jobs:
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: actions/upload-artifact@v4
         with:
-          name: noor-al-iman-v1.24.1-signed-apk
+          name: noor-al-iman-v1.24.2-signed-apk
           path: |
-            App/build/outputs/apk/release/Noor-Al-Iman-v1.24.1.apk
-            App/build/outputs/apk/release/Noor-Al-Iman-v1.24.1.apk.sha256
+            App/build/outputs/apk/release/Noor-Al-Iman-v1.24.2.apk
+            App/build/outputs/apk/release/Noor-Al-Iman-v1.24.2.apk.sha256
           if-no-files-found: error
           retention-days: 30
 
