@@ -70,7 +70,7 @@ jobs:
           assert 'compassCalibrate' in ui and 'حرّك الهاتف' in Path('App/src/main/assets/scripts/compass.js').read_text()
           assert 'sFajrAdhanSound' in ui and 'adhanVolume' in ui
           assert 'S.adhanFajrSound,S.adhanVolume' in js
-          assert "versionCode 32" in gradle and "versionName '1.24.2'" in gradle
+          assert "versionCode 33" in gradle and "versionName '1.24.3'" in gradle
           assert Path('App/src/main/assets/adhan-quseir.mp3').is_file()
           assert 'adhan-quseir.mp3' in js
           PY
@@ -725,6 +725,43 @@ jobs:
           draft: false
           prerelease: false
 
+
+  publish-v1-24-3:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'Publish v1.24.3 release')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download signed v1.24.3 APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: noor-al-iman-v1.24.3-signed-apk
+          path: release-assets
+
+      - name: Publish Noor Al-Iman v1.24.3 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.24.3
+          name: Noor Al-Iman v1.24.3
+          target_commitish: ${{ github.sha }}
+          body: |
+            نور الإيمان 1.24.3 — تشخيص أدق لتوقف الأذان المبكر.
+
+            - عرض حالات تشغيل الأذان وأسباب توقفه باللغة العربية.
+            - إظهار الحالة الفعلية لخدمة التشغيل ومشغل الصوت أثناء التشخيص.
+            - تسجيل موضع التشغيل ومدة الملف والزمن المنقضي لتحديد التوقف المبكر.
+            - تمييز توقف الخدمة خلال الثواني الأولى من تسجيل أطول عن الاكتمال الطبيعي.
+            - اجتياز فحوصات ملفات الويب والتسجيلات الصوتية واختبارات Android والتحقق من توقيع APK.
+
+            لا يغني نجاح CI عن اختبار إخراج الصوت الفعلي على الهاتف، خصوصاً مع إطفاء الشاشة وتداخل Audio Focus.
+
+          files: |
+            release-assets/Noor-Al-Iman-v1.24.3.apk
+            release-assets/Noor-Al-Iman-v1.24.3.apk.sha256
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: false
 
   publish-v1-24-2:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'Publish v1.24.2 release')
