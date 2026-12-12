@@ -1054,8 +1054,32 @@ document.head.append(settingsHubStyle);
           '؛ المتوقع ' + stamp(d.lastAlarmExpectedAt) +
           '؛ وصل ' + stamp(d.lastAlarmReceivedAt) + '؛ التأخير ' + delay + ' ثانية'
         : 'لم يُسجّل وصول تنبيه بعد';
+      const playbackStateNames = {
+        'service-started': 'بدأت خدمة تشغيل الأذان',
+        playing: 'بدأ تشغيل ملف الأذان',
+        completed: 'اكتمل الأذان بصورة طبيعية',
+        'service-destroyed-early': 'توقفت خدمة الأذان مبكراً قبل اكتمال التسجيل',
+        'service-destroyed': 'انتهت خدمة تشغيل الأذان دون سبب توقف مسجل',
+        'user-stopped-from-notification': 'أُوقف الأذان من إشعار التحكم',
+        'preview-stopped-by-user': 'أُوقفت تجربة الأذان يدوياً',
+        'screen-off-setting-enabled': 'أُوقف الأذان بسبب تفعيل خيار إيقاف الشاشة',
+        'face-down-setting-enabled': 'أُوقف الأذان بسبب تفعيل خيار قلب الهاتف',
+        'audio-focus-loss-permanent': 'فقد الأذان أولوية الصوت بصورة دائمة',
+        'audio-focus-not-restored': 'لم تعد أولوية الصوت خلال المهلة المحددة',
+        'audio-focus-denied': 'رفض النظام منح أولوية الصوت',
+        'media-player-error': 'حدث خطأ في مشغل الصوت',
+        'asset-or-prepare-error': 'تعذر فتح أو تجهيز ملف الأذان',
+        'prepare-timeout': 'انتهت مهلة تجهيز ملف الأذان',
+        'playback-start-error': 'تعذر بدء تشغيل ملف الأذان'
+      };
+      const playbackLive = d.adhanPlaybackServiceActive
+        ? (d.adhanMediaPlayerIsPlaying ? 'المشغل يعمل الآن' : 'الخدمة موجودة لكن المشغل لا يعمل')
+        : 'خدمة التشغيل متوقفة';
       const playback = d.lastAdhanPlaybackState
-        ? d.lastAdhanPlaybackState + (d.lastAdhanPlaybackDetail ? ' — ' + String(d.lastAdhanPlaybackDetail).slice(0, 90) : '')
+        ? (playbackStateNames[d.lastAdhanPlaybackState] || d.lastAdhanPlaybackState) +
+          '؛ ' + playbackLive +
+          (d.lastAdhanPlaybackEventAt ? '؛ آخر حدث ' + stamp(d.lastAdhanPlaybackEventAt) : '') +
+          (d.lastAdhanPlaybackDetail ? ' — ' + String(d.lastAdhanPlaybackDetail).slice(0, 150) : '')
         : 'لم تُسجّل محاولة تشغيل أذان بعد';
       const rendererCount = Number(d.webviewRendererExitCount || 0);
       const renderer = rendererCount > 0
