@@ -1083,6 +1083,7 @@ document.head.append(settingsHubStyle);
       const playback = d.lastAdhanPlaybackState
         ? (playbackStateNames[d.lastAdhanPlaybackState] || d.lastAdhanPlaybackState) +
           '؛ ' + playbackLive +
+          (d.lastAdhanPlaybackStartedAt ? '؛ بدأ التشغيل ' + stamp(d.lastAdhanPlaybackStartedAt) : '') +
           (d.lastAdhanPlaybackEventAt ? '؛ آخر حدث ' + stamp(d.lastAdhanPlaybackEventAt) : '') +
           (d.lastAdhanPlaybackDetail ? ' — ' + String(d.lastAdhanPlaybackDetail).slice(0, 150) : '')
         : 'لم تُسجّل محاولة تشغيل أذان بعد';
