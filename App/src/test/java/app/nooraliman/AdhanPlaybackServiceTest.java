@@ -69,4 +69,17 @@ public class AdhanPlaybackServiceTest {
     @Test public void focusLossRecoveryHasABoundedDiagnosticTimeout() {
         assertEquals(30_000L, AdhanPlaybackService.audioFocusRecoveryTimeoutMs());
     }
+
+    @Test public void twoSecondShutdownIsClassifiedAsPrematureForLongAdhan() {
+        assertTrue(AdhanPlaybackService.isSuspiciouslyShortPlayback(2_000L, 45_000L));
+    }
+
+    @Test public void normalPlaybackDurationIsNotClassifiedAsPremature() {
+        assertFalse(AdhanPlaybackService.isSuspiciouslyShortPlayback(20_000L, 45_000L));
+    }
+
+    @Test public void unknownOrVeryShortMediaDurationIsNotMisclassified() {
+        assertFalse(AdhanPlaybackService.isSuspiciouslyShortPlayback(2_000L, -1L));
+        assertFalse(AdhanPlaybackService.isSuspiciouslyShortPlayback(2_000L, 4_000L));
+    }
 }
