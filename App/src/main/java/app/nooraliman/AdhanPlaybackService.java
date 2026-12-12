@@ -617,11 +617,13 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
 
     private void stopPlayback(String reason, String detail) {
         recordTerminalPlaybackState(reason, detail);
+        releasePlayer();
         stopSelf();
     }
 
     private void stopPlayback(String reason, String detail, int startId) {
         recordTerminalPlaybackState(reason, detail);
+        releasePlayer();
         stopSelf(startId);
     }
 
