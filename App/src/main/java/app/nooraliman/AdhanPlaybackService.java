@@ -660,7 +660,7 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
     public void onDestroy() {
         if (!terminalPlaybackStateRecorded) {
             long elapsed = playbackStartedAtElapsedRealtime > 0L
-                    ? Math.max(0L, android.os.SystemClock.uptimeMillis() - playbackStartedAtElapsedRealtime) : -1L;
+                    ? Math.max(0L, android.os.SystemClock.elapsedRealtime() - playbackStartedAtElapsedRealtime) : -1L;
             long duration = -1L;
             if (player != null) {
                 try { duration = player.getDuration(); } catch (RuntimeException ignored) { }
