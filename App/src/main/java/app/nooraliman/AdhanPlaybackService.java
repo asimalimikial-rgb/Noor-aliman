@@ -183,6 +183,11 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
     }
     static long audioFocusRecoveryTimeoutMs() { return AUDIO_FOCUS_RECOVERY_TIMEOUT_MS; }
 
+    static boolean isSuspiciouslyShortPlayback(long elapsedMs, long durationMs) {
+        return elapsedMs >= 0L && durationMs >= 10_000L
+                && elapsedMs < Math.min(5_000L, durationMs / 2L);
+    }
+
     static boolean shouldPauseForAudioFocusChange(int change) {
         return change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
                 || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK;
@@ -652,7 +657,15 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
     @Override
     public void onDestroy() {
         if (!terminalPlaybackStateRecorded) {
-            recordTerminalPlaybackState("service-destroyed",
+            long elapsed = playbackStartedAtUptime > 0L
+                    ? Math.max(0L, android.os.SystemClock.uptimeMillis() - playbackStartedAtUptime) : -1L;
+            long duration = -1L;
+            if (player != null) {
+                try { duration = player.getDuration(); } catch (RuntimeException ignored) { }
+            }
+            String terminalState = isSuspiciouslyShortPlayback(elapsed, duration)
+                    ? "service-destroyed-early" : "service-destroyed";
+            recordTerminalPlaybackState(terminalState,
                     playbackPositionDetail(player,
                             "Service destroyed without a previously recorded stop/completion reason"));
         }
