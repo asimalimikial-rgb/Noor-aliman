@@ -76,7 +76,7 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
     private boolean screenOffReceiverRegistered;
     private boolean terminalPlaybackStateRecorded;
     private long playbackStartedAtWallTime;
-    private long playbackStartedAtUptime;
+    private long playbackStartedAtElapsedRealtime;
     private final BroadcastReceiver screenOffReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction()))
@@ -206,9 +206,9 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
         catch (RuntimeException error) { detail.append("; durationMs=unavailable(").append(error.getClass().getSimpleName()).append(')'); }
         try { detail.append("; playerIsPlaying=").append(active.isPlaying()); }
         catch (RuntimeException error) { detail.append("; playerIsPlaying=unavailable"); }
-        if (playbackStartedAtUptime > 0L) {
+        if (playbackStartedAtElapsedRealtime > 0L) {
             detail.append("; playbackElapsedMs=").append(Math.max(0L,
-                    android.os.SystemClock.uptimeMillis() - playbackStartedAtUptime));
+                    android.os.SystemClock.elapsedRealtime() - playbackStartedAtElapsedRealtime));
         }
         if (playbackStartedAtWallTime > 0L) detail.append("; playbackStartedAt=").append(playbackStartedAtWallTime);
         return detail.toString();
@@ -272,7 +272,7 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
 
         terminalPlaybackStateRecorded = false;
         playbackStartedAtWallTime = 0L;
-        playbackStartedAtUptime = 0L;
+        playbackStartedAtElapsedRealtime = 0L;
         playbackActive = true;
         createChannel();
         prayerName = intent == null ? "" : intent.getStringExtra(PrayerAlarmScheduler.EXTRA_NAME);
@@ -488,7 +488,7 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
             playbackStarted = true;
             playing = true;
             playbackStartedAtWallTime = System.currentTimeMillis();
-            playbackStartedAtUptime = android.os.SystemClock.uptimeMillis();
+            playbackStartedAtElapsedRealtime = android.os.SystemClock.elapsedRealtime();
             recordPlaybackState("playing",
                     playbackPositionDetail(prepared, "MediaPlayer.start() succeeded"));
             Log.i(TAG, "Adhan playback started: " + currentSound + "/" + currentPrayerKey);
@@ -659,8 +659,8 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
     @Override
     public void onDestroy() {
         if (!terminalPlaybackStateRecorded) {
-            long elapsed = playbackStartedAtUptime > 0L
-                    ? Math.max(0L, android.os.SystemClock.uptimeMillis() - playbackStartedAtUptime) : -1L;
+            long elapsed = playbackStartedAtElapsedRealtime > 0L
+                    ? Math.max(0L, android.os.SystemClock.uptimeMillis() - playbackStartedAtElapsedRealtime) : -1L;
             long duration = -1L;
             if (player != null) {
                 try { duration = player.getDuration(); } catch (RuntimeException ignored) { }
