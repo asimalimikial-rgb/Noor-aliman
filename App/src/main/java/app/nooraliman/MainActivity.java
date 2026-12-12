@@ -713,6 +713,9 @@ public class MainActivity extends Activity {
                 result.put("lastAdhanPlaybackDetail", prefs.getString("lastAdhanPlaybackDetail", ""));
                 result.put("lastAdhanPlaybackPrayer", prefs.getString("lastAdhanPlaybackPrayer", ""));
                 result.put("lastAdhanPlaybackSound", prefs.getString("lastAdhanPlaybackSound", ""));
+                result.put("lastAdhanPlaybackStartedAt", prefs.getLong("lastAdhanPlaybackStartedAt", 0L));
+                result.put("adhanPlaybackServiceActive", AdhanPlaybackService.isPlaybackActive());
+                result.put("adhanMediaPlayerIsPlaying", AdhanPlaybackService.isPlaying());
                 android.content.SharedPreferences runtime = getSharedPreferences(
                         "noor_runtime_diagnostics", MODE_PRIVATE);
                 result.put("webviewRendererExitCount",

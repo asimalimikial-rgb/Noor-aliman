@@ -48,10 +48,11 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
         if (pending == null || player != pending || playing
                 || !isPreparationTimedOut(preparationStartedAt,
                         android.os.SystemClock.uptimeMillis())) return;
-        recordPlaybackState("prepare-timeout", "MediaPlayer.prepareAsync() did not complete within 20 seconds");
+        String detail = playbackPositionDetail(pending,
+                "MediaPlayer.prepareAsync() did not complete within 20 seconds");
         Log.e(TAG, "MediaPlayer preparation timed out after " + PREPARE_TIMEOUT_MS + "ms");
         notifyPlaybackFailure("prepare-timeout", "استغرق تجهيز ملف الأذان وقتاً أطول من المتوقع.");
-        releasePlayer(); stopSelf();
+        stopPlayback("prepare-timeout", detail);
     };
     private AssetFileDescriptor activeAudioDescriptor;
     private boolean preview;
@@ -73,14 +74,20 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean faceDownStopPending;
     private boolean screenOffReceiverRegistered;
+    private boolean terminalPlaybackStateRecorded;
+    private long playbackStartedAtWallTime;
+    private long playbackStartedAtElapsedRealtime;
     private final BroadcastReceiver screenOffReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) stopSelf();
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction()))
+                stopPlayback("screen-off-setting-enabled",
+                        playbackPositionDetail(player, "Screen-off stop preference was enabled"));
         }
     };
     private final Runnable stopIfStillFaceDown = () -> {
         faceDownStopPending = false;
-        stopSelf();
+        stopPlayback("face-down-setting-enabled",
+                playbackPositionDetail(player, "Face-down stop preference was enabled"));
     };
     private final Runnable audioFocusRecoveryTimeout = () -> {
         if (!pausedForAudioFocus || hasAudioFocus) return;
@@ -93,8 +100,7 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
         Log.w(TAG, "Stopping silent adhan after audio focus was not restored: " + detail);
         notifyPlaybackFailure("audio-focus-not-restored",
                 "توقف الأذان لأن أولوية الصوت لم تعد خلال 30 ثانية. راجع سجل تشخيص الأذان.");
-        releasePlayer();
-        stopSelf();
+        stopPlayback("audio-focus-not-restored", detail);
     };
     private void handleAudioFocusChange(int change) {
         MediaPlayer active = player;
@@ -123,7 +129,8 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
                     Log.e(TAG, "Could not resume adhan after audio-focus gain", error);
                     notifyPlaybackFailure("audio-focus-resume-error",
                             "تعذّر استئناف الأذان بعد عودة أولوية الصوت.");
-                    stopSelf();
+                    stopPlayback("audio-focus-resume-error",
+                            playbackPositionDetail(active, error.toString()));
                 }
             } else {
                 recordPlaybackState("audio-focus-gained",
@@ -161,10 +168,9 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
         if (shouldStopForAudioFocusChange(change)) {
             hasAudioFocus = false;
             clearAudioFocusRecovery();
-            recordPlaybackState("audio-focus-loss-permanent",
-                    playbackPositionDetail(active, "Permanent audio focus loss"));
+            String detail = playbackPositionDetail(active, "Permanent audio focus loss");
             Log.w(TAG, "Permanent audio focus loss; stopping adhan playback");
-            stopSelf();
+            stopPlayback("audio-focus-loss-permanent", detail);
         }
     }
 
@@ -177,6 +183,11 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
     }
     static long audioFocusRecoveryTimeoutMs() { return AUDIO_FOCUS_RECOVERY_TIMEOUT_MS; }
 
+    static boolean isSuspiciouslyShortPlayback(long elapsedMs, long durationMs) {
+        return elapsedMs >= 0L && durationMs >= 10_000L
+                && elapsedMs < Math.min(5_000L, durationMs / 2L);
+    }
+
     static boolean shouldPauseForAudioFocusChange(int change) {
         return change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
                 || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK;
@@ -187,9 +198,20 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
     }
 
     private String playbackPositionDetail(MediaPlayer active, String prefix) {
-        if (active == null) return prefix + "; player not yet created";
-        try { return prefix + "; positionMs=" + active.getCurrentPosition(); }
-        catch (IllegalStateException error) { return prefix + "; position unavailable: " + error.getMessage(); }
+        StringBuilder detail = new StringBuilder(prefix == null ? "" : prefix);
+        if (active == null) return detail.append("; player=null").toString();
+        try { detail.append("; positionMs=").append(active.getCurrentPosition()); }
+        catch (RuntimeException error) { detail.append("; positionMs=unavailable(").append(error.getClass().getSimpleName()).append(')'); }
+        try { detail.append("; durationMs=").append(active.getDuration()); }
+        catch (RuntimeException error) { detail.append("; durationMs=unavailable(").append(error.getClass().getSimpleName()).append(')'); }
+        try { detail.append("; playerIsPlaying=").append(active.isPlaying()); }
+        catch (RuntimeException error) { detail.append("; playerIsPlaying=unavailable"); }
+        if (playbackStartedAtElapsedRealtime > 0L) {
+            detail.append("; playbackElapsedMs=").append(Math.max(0L,
+                    android.os.SystemClock.elapsedRealtime() - playbackStartedAtElapsedRealtime));
+        }
+        if (playbackStartedAtWallTime > 0L) detail.append("; playbackStartedAt=").append(playbackStartedAtWallTime);
+        return detail.toString();
     }
 
     static float clampAdhanVolume(float volume) {
@@ -222,27 +244,35 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
-            stopSelf();
+            stopPlayback("user-stopped-from-notification",
+                    playbackPositionDetail(player, "Stop action selected by user"));
             return START_NOT_STICKY;
         }
         if (intent != null && ACTION_STOP_PREVIEW.equals(intent.getAction())) {
-            if (preview) stopSelf();
-            else if (player == null) stopSelf(startId);
+            if (preview) stopPlayback("preview-stopped-by-user",
+                    playbackPositionDetail(player, "Preview stop action selected"));
+            else if (player == null) stopPlayback("empty-preview-stop-command",
+                    "Preview stop command received without an active player", startId);
             return START_NOT_STICKY;
         }
         if (intent != null && ACTION_UPDATE_SENSOR_SETTINGS.equals(intent.getAction())) {
             if (player != null) startFaceDownSensorIfEnabled();
-            else stopSelf(startId);
+            else stopPlayback("sensor-settings-updated-without-player",
+                    "Sensor settings update received without an active player", startId);
             return START_NOT_STICKY;
         }
         if (intent != null && ACTION_UPDATE_NOTIFICATION.equals(intent.getAction())) {
             if (player != null) {
                 configureScreenOffStopReceiver();
                 startForeground(NOTIFICATION_ID, buildNotification(prayerName, currentSound));
-            } else stopSelf(startId);
+            } else stopPlayback("notification-update-without-player",
+                    "Notification update received without an active player", startId);
             return START_NOT_STICKY;
         }
 
+        terminalPlaybackStateRecorded = false;
+        playbackStartedAtWallTime = 0L;
+        playbackStartedAtElapsedRealtime = 0L;
         playbackActive = true;
         createChannel();
         prayerName = intent == null ? "" : intent.getStringExtra(PrayerAlarmScheduler.EXTRA_NAME);
@@ -408,10 +438,9 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
                 playerPrepared = true;
                 if (!requestAudioFocus()) {
                     String detail = "Audio focus was not granted after MediaPlayer preparation";
-                    recordPlaybackState("audio-focus-denied", detail);
                     notifyPlaybackFailure("audio-focus-denied",
                             "تعذّر الحصول على أولوية الصوت لتشغيل الأذان.");
-                    stopSelf();
+                    stopPlayback("audio-focus-denied", detail);
                     return;
                 }
                 startPreparedPlayer(mp);
@@ -421,7 +450,8 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
                 if (preparingPlayer == mp) preparingPlayer = null;
                 preparationStartedAt = 0L;
                 clearAudioFocusRecovery();
-                recordPlaybackState("completed", playbackPositionDetail(mp, "MediaPlayer completed"));
+                recordTerminalPlaybackState("completed",
+                        playbackPositionDetail(mp, "MediaPlayer completed"));
                 stopSelf();
             });
             created.setOnErrorListener((mp, what, extra) -> {
@@ -429,10 +459,11 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
                 if (preparingPlayer == mp) preparingPlayer = null;
                 preparationStartedAt = 0L;
                 clearAudioFocusRecovery();
-                recordPlaybackState("media-player-error", what + ":" + extra + "; " + playbackPositionDetail(mp, "MediaPlayer error"));
-                Log.e(TAG, "MediaPlayer error what=" + what + ", extra=" + extra);
+                String detail = "what=" + what + ", extra=" + extra + "; "
+                        + playbackPositionDetail(mp, "MediaPlayer error");
+                Log.e(TAG, "MediaPlayer error " + detail);
                 notifyPlaybackFailure("media-player-error", "حدث خطأ أثناء تشغيل ملف الأذان.");
-                stopSelf();
+                stopPlayback("media-player-error", detail);
                 return true;
             });
             preparingPlayer = created;
@@ -445,10 +476,9 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
             preparingPlayer = null;
             preparationStartedAt = 0L;
             closeAudioDescriptor();
-            recordPlaybackState("asset-or-prepare-error", error.toString());
             Log.e(TAG, "Could not prepare adhan asset: " + sound + "/" + prayerKey, error);
             notifyPlaybackFailure("asset-or-prepare-error", "تعذّر فتح أو تجهيز ملف الأذان المحدد.");
-            stopSelf();
+            stopPlayback("asset-or-prepare-error", error.toString());
         }
     }
 
@@ -457,14 +487,16 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
             prepared.start();
             playbackStarted = true;
             playing = true;
-            recordPlaybackState("playing", "");
+            playbackStartedAtWallTime = System.currentTimeMillis();
+            playbackStartedAtElapsedRealtime = android.os.SystemClock.elapsedRealtime();
+            recordPlaybackState("playing",
+                    playbackPositionDetail(prepared, "MediaPlayer.start() succeeded"));
             Log.i(TAG, "Adhan playback started: " + currentSound + "/" + currentPrayerKey);
             startFaceDownSensorIfEnabled();
         } catch (IllegalStateException error) {
-            recordPlaybackState("playback-start-error", error.toString());
             Log.e(TAG, "MediaPlayer could not start", error);
             notifyPlaybackFailure("playback-start-error", "تعذّر بدء تشغيل ملف الأذان.");
-            stopSelf();
+            stopPlayback("playback-start-error", error.toString());
         }
     }
 
@@ -573,7 +605,26 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
                 .putString("lastAdhanPlaybackDetail", detail == null ? "" : detail)
                 .putString("lastAdhanPlaybackPrayer", currentPrayerKey == null ? "" : currentPrayerKey)
                 .putString("lastAdhanPlaybackSound", currentSound == null ? "" : currentSound)
+                .putLong("lastAdhanPlaybackStartedAt", playbackStartedAtWallTime)
                 .apply();
+    }
+
+    private void recordTerminalPlaybackState(String state, String detail) {
+        if (terminalPlaybackStateRecorded) return;
+        terminalPlaybackStateRecorded = true;
+        recordPlaybackState(state, detail);
+    }
+
+    private void stopPlayback(String reason, String detail) {
+        recordTerminalPlaybackState(reason, detail);
+        releasePlayer();
+        stopSelf();
+    }
+
+    private void stopPlayback(String reason, String detail, int startId) {
+        recordTerminalPlaybackState(reason, detail);
+        releasePlayer();
+        stopSelf(startId);
     }
 
     private void clearAudioFocusRecovery() {
@@ -607,6 +658,19 @@ public class AdhanPlaybackService extends Service implements SensorEventListener
 
     @Override
     public void onDestroy() {
+        if (!terminalPlaybackStateRecorded) {
+            long elapsed = playbackStartedAtElapsedRealtime > 0L
+                    ? Math.max(0L, android.os.SystemClock.elapsedRealtime() - playbackStartedAtElapsedRealtime) : -1L;
+            long duration = -1L;
+            if (player != null) {
+                try { duration = player.getDuration(); } catch (RuntimeException ignored) { }
+            }
+            String terminalState = isSuspiciouslyShortPlayback(elapsed, duration)
+                    ? "service-destroyed-early" : "service-destroyed";
+            recordTerminalPlaybackState(terminalState,
+                    playbackPositionDetail(player,
+                            "Service destroyed without a previously recorded stop/completion reason"));
+        }
         if (screenOffReceiverRegistered) {
             try { unregisterReceiver(screenOffReceiver); } catch (IllegalArgumentException ignored) { }
             screenOffReceiverRegistered = false;

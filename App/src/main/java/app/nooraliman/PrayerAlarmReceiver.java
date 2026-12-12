@@ -145,6 +145,10 @@ public class PrayerAlarmReceiver extends BroadcastReceiver {
         long expectedAt = expectedAlarmAt(intent);
         long delay = expectedAt == 0L ? 0L : receivedAt - expectedAt;
         AlarmPrefs.get(context).edit()
+                // A drop reason belongs to the immediately preceding alarm event only.
+                // Clear it before recording this delivery so an old late-alarm reason
+                // cannot be shown beside a newly delivered, on-time prayer alert.
+                .remove("lastAlarmDroppedReason")
                 .putLong("lastAlarmExpectedAt", expectedAt)
                 .putLong("lastAlarmReceivedAt", receivedAt)
                 .putLong("lastAlarmDelayMs", delay)
